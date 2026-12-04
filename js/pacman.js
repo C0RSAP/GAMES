@@ -49,36 +49,42 @@ async function pacmanMatch() {
         g.speed = 2; g.frightened = 0;
     });
     
-    let score = 0, powerMode = 0;
+    let score = 0;
     
     const isWall = (cx, cy) => {
         if (cy < 0 || cy >= map.length || cx < 0 || cx >= map[0].length) return false;
         return map[cy][cx] === 1;
     };
     
+    const wallWidth = map[0].length * cs, wallHeight = map.length * cs;
+    const maze = bakeSprite(wallWidth * 2, wallHeight * 2, () => {
+        g.scale(2, 2);
+        map.forEach((row, y) => row.forEach((cell, x) => {
+            if (cell === 1) panel(x * cs + 1, y * cs + 1, cs - 2, cs - 2, {
+                fill: '#294336', stroke: '#4d7258', r: 4
+            });
+            else if (cell === 2) disc(x * cs + cs / 2, y * cs + cs / 2, 3, [235, 217, 158]);
+        }));
+    });
     const drawBg = (t) => {
-        backdrop(t, [10, 10, 20], [20, 20, 30]);
+        backdrop();
+        g.drawImage(maze, mx, my, wallWidth, wallHeight);
         for (let r = 0; r < map.length; r++) {
             for (let c = 0; c < map[r].length; c++) {
                 const cell = map[r][c], x = mx + c * cs, y = my + r * cs;
-                if (cell === 1) panel(x+2, y+2, cs-4, cs-4, { fill: 'rgba(50,50,200,0.3)', stroke: 'rgba(80,100,250,0.6)', r: 4 });
-                else if (cell === 2) disc(x + cs/2, y + cs/2, 3, [255, 200, 150]);
-                else if (cell === 3) {
+                if (cell === 3) {
                     const r3 = 7 + 2 * Math.sin(t/100);
-                    glow(x + cs/2, y + cs/2, 15, [255, 200, 150]);
-                    disc(x + cs/2, y + cs/2, r3, [255, 200, 150]);
+                    glow(x + cs/2, y + cs/2, 15, [235, 217, 158]);
+                    disc(x + cs/2, y + cs/2, r3, [235, 217, 158]);
                 }
             }
         }
         text(`Счёт: ${score}`, W/2, 40, { size: 32, bold: true, color: WHITE });
     };
 
-    if (!await countdown(drawBg)) return 'menu';
-    
-    for (;;) {
-        const t = now(), { keys } = pump(); // ИСПРАВЛЕНО
-        for (const e of keys) if (is(e, 'Escape')) return 'menu';
-        
+    function update(t) {
+        if (P.alive === false || dotsTotal <= 0) return;
+        P.prevX = P.x; P.prevY = P.y;
         if (held.has('ArrowLeft') || held.has('KeyA')) { P.ndx = -1; P.ndy = 0; }
         if (held.has('ArrowRight') || held.has('KeyD')) { P.ndx = 1; P.ndy = 0; }
         if (held.has('ArrowUp') || held.has('KeyW')) { P.ndx = 0; P.ndy = -1; }
@@ -103,9 +109,10 @@ async function pacmanMatch() {
             if (P.cy >= 0 && P.cy < map.length && P.cx >= 0 && P.cx < map[0].length) {
                 if (map[P.cy][P.cx] === 2) {
                     map[P.cy][P.cx] = 0; score += 10; dotsTotal--; sfx('coin');
+                    maze.getContext('2d').clearRect(P.cx * cs + cs / 2 - 5, P.cy * cs + cs / 2 - 5, 10, 10);
                 } else if (map[P.cy][P.cx] === 3) {
                     map[P.cy][P.cx] = 0; score += 50; dotsTotal--;
-                    powerMode = t + 7000; ghosts.forEach(g => g.frightened = t + 7000);
+                    ghosts.forEach(g => g.frightened = t + 7000);
                     sfx('bonus'); FX.shake = 5;
                 }
             }
@@ -113,9 +120,10 @@ async function pacmanMatch() {
         
         P.x += P.dx * P.speed; P.y += P.dy * P.speed;
         
-        if (dotsTotal <= 0) return endScreen('Победа!', [`Счёт: ${score}`], GREEN);
+        if (dotsTotal <= 0) return;
         
         ghosts.forEach(g => {
+            g.prevX = g.x; g.prevY = g.y;
             const inGCenter = (Math.abs((g.x - mx - cs/2) % cs) < 0.1) && (Math.abs((g.y - my - cs/2) % cs) < 0.1);
             
             if (inGCenter) {
@@ -156,43 +164,59 @@ async function pacmanMatch() {
             }
         });
         
-        if (P.alive === false) {
-             await finishAnim(drawBg, 30);
-             return endScreen('Съели!', [`Счёт: ${score}`], RED);
-        }
-        
+    }
+
+    function draw(t, blend) {
         drawBg(t);
-        
+        const px = Math.abs(P.x - (P.prevX ?? P.x)) > cs ? P.x : interpolate(P.prevX ?? P.x, P.x, blend);
+        const py = interpolate(P.prevY ?? P.y, P.y, blend);
         const mouthAng = 0.2 + 0.5 * Math.abs(Math.sin(t/100));
         let baseAng = 0;
         if (P.dx === 1) baseAng = 0; else if (P.dx === -1) baseAng = Math.PI;
         else if (P.dy === 1) baseAng = Math.PI/2; else if (P.dy === -1) baseAng = -Math.PI/2;
         
         g.fillStyle = css(GOLD); g.beginPath();
-        if (P.dx === 0 && P.dy === 0) g.arc(P.x, P.y, 11, 0, Math.PI*2);
-        else { g.arc(P.x, P.y, 11, baseAng + mouthAng, baseAng - mouthAng + Math.PI*2); g.lineTo(P.x, P.y); }
-        g.fill(); glow(P.x, P.y, 20, GOLD);
+        if (P.dx === 0 && P.dy === 0) g.arc(px, py, 11, 0, Math.PI*2);
+        else { g.arc(px, py, 11, baseAng + mouthAng, baseAng - mouthAng + Math.PI*2); g.lineTo(px, py); }
+        g.fill(); glow(px, py, 20, GOLD);
         
         ghosts.forEach(g_obj => {
+            const x = Math.abs(g_obj.x - (g_obj.prevX ?? g_obj.x)) > cs ? g_obj.x : interpolate(g_obj.prevX ?? g_obj.x, g_obj.x, blend);
+            const y = Math.abs(g_obj.y - (g_obj.prevY ?? g_obj.y)) > cs ? g_obj.y : interpolate(g_obj.prevY ?? g_obj.y, g_obj.y, blend);
             const isScared = t < g_obj.frightened;
             const gc = isScared ? (t - g_obj.frightened > -2000 && (t/200|0)%2 === 0 ? WHITE : [50, 50, 255]) : g_obj.c;
             g.fillStyle = css(gc); g.beginPath();
-            g.arc(g_obj.x, g_obj.y - 2, 10, Math.PI, 0); g.lineTo(g_obj.x + 10, g_obj.y + 10);
-            g.lineTo(g_obj.x + 3.3, g_obj.y + 7); g.lineTo(g_obj.x - 3.3, g_obj.y + 10);
-            g.lineTo(g_obj.x - 10, g_obj.y + 7); g.closePath(); g.fill();
+            g.arc(x, y - 2, 10, Math.PI, 0); g.lineTo(x + 10, y + 10);
+            g.lineTo(x + 3.3, y + 7); g.lineTo(x - 3.3, y + 10);
+            g.lineTo(x - 10, y + 7); g.closePath(); g.fill();
             if (!isScared) {
-                g.fillStyle = '#fff'; g.beginPath(); g.arc(g_obj.x - 4, g_obj.y - 4, 3, 0, Math.PI*2); g.fill();
-                g.beginPath(); g.arc(g_obj.x + 4, g_obj.y - 4, 3, 0, Math.PI*2); g.fill();
+                g.fillStyle = '#fff'; g.beginPath(); g.arc(x - 4, y - 4, 3, 0, Math.PI*2); g.fill();
+                g.beginPath(); g.arc(x + 4, y - 4, 3, 0, Math.PI*2); g.fill();
                 g.fillStyle = '#00f'; const ex = g_obj.dx * 1.5, ey = g_obj.dy * 1.5;
-                g.beginPath(); g.arc(g_obj.x - 4 + ex, g_obj.y - 4 + ey, 1.5, 0, Math.PI*2); g.fill();
-                g.beginPath(); g.arc(g_obj.x + 4 + ex, g_obj.y - 4 + ey, 1.5, 0, Math.PI*2); g.fill();
+                g.beginPath(); g.arc(x - 4 + ex, y - 4 + ey, 1.5, 0, Math.PI*2); g.fill();
+                g.beginPath(); g.arc(x + 4 + ex, y - 4 + ey, 1.5, 0, Math.PI*2); g.fill();
             } else {
-                g.fillStyle = '#f99'; g.fillRect(g_obj.x - 6, g_obj.y - 5, 3, 3); g.fillRect(g_obj.x + 3, g_obj.y - 5, 3, 3);
-                g.fillRect(g_obj.x - 6, g_obj.y + 2, 12, 2);
+                g.fillStyle = '#f99'; g.fillRect(x - 6, y - 5, 3, 3); g.fillRect(x + 3, y - 5, 3, 3);
+                g.fillRect(x - 6, y + 2, 12, 2);
             }
         });
         
-        updateFx(); drawFx(); await present();
+    }
+    if (!await countdown(drawBg)) return 'menu';
+    const step = simulationClock();
+    let prevFrame = now();
+    for (;;) {
+        const t = now();
+        if (pump().keys.some(e => is(e, 'Escape'))) return 'menu';
+        draw(t, step(t, update));
+        drawFx();
+        if (dotsTotal <= 0) return endScreen('Победа!', [`Счёт: ${score}`], GREEN);
+        if (P.alive === false) {
+            await finishAnim(drawBg, 30);
+            return endScreen('Съели!', [`Счёт: ${score}`], RED);
+        }
+        await presentLive((t - prevFrame) / FRAME_MS);
+        prevFrame = t;
     }
 }
-async function pacman() { while(await pacmanMatch() === 'again'); }
+async function pacman() { while (await pacmanMatch() === 'again') { /* Следующая попытка. */ } }

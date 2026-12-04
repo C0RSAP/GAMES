@@ -7,29 +7,40 @@ async function sumoRound(n, wins) {
   const P = Array.from({ length: n }, (_, i) => { const a = 6.283 * i / n + rnd(-.2, .2); return { i, x: CX + 150 * Math.cos(a), y: CY + 150 * Math.sin(a), vx: 0, vy: 0, alive: true, fall: 0 }; });
   const S = { start: now(), ice: 0, blast: null, next: 0, msg: ['', 0], end: null };
   const arenaR = t => R0 - (R0 - R1) * Math.min(1, (t - S.start) / 1000 / DUR);
-  function draw(t) {
-    backdrop(t, [16, 50, 110], [8, 26, 70]);
-    const ice = t < S.ice, ar = arenaR(t), base = ice ? [140, 196, 240] : [78, 88, 124];
+  function arenaSurface(center, edge) {
+    return bakeSprite(512, 512, () => {
+      const material = g.createRadialGradient(232, 210, 8, 256, 256, 256);
+      material.addColorStop(0, center);
+      material.addColorStop(1, edge);
+      g.fillStyle = material;
+      g.beginPath();
+      g.arc(256, 256, 255, 0, Math.PI * 2);
+      g.fill();
+    });
+  }
+  const grass = arenaSurface('#637c60', '#2d4434');
+  const iceSurface = arenaSurface('#c4e6df', '#629b97');
+  function draw(t, blend = 1) {
+    backdrop();
+    const ice = t < S.ice, ar = arenaR(t), base = ice ? [140, 196, 240] : [67, 93, 73];
     glow(CX, CY, ar + 40, dark(base, .25));
-    for (let rr = ar; rr > 0; rr -= 4) { const k = 1 - rr / ar; disc(CX, CY, rr, base.map(v => Math.min(255, v + k * 40))); }
+    g.drawImage(ice ? iceSurface : grass, CX - ar, CY - ar, ar * 2, ar * 2);
     const dg = 1 - (ar - R1) / (R0 - R1);
-    g.strokeStyle = css([120 + 135 * dg, 160 - 100 * dg, 200 - 140 * dg]); g.lineWidth = 5; g.beginPath(); g.arc(CX, CY, ar, 0, 6.283); g.stroke();
+    g.strokeStyle = css(mix(LIME, RED, dg)); g.lineWidth = 5; g.beginPath(); g.arc(CX, CY, ar, 0, 6.283); g.stroke();
     if (S.blast) { const pl = 1 + .15 * Math.sin(t / 60); g.strokeStyle = 'rgb(255,90,70)'; g.lineWidth = 3; g.beginPath(); g.arc(S.blast[0], S.blast[1], 130 * pl, 0, 6.283); g.stroke(); disc(S.blast[0], S.blast[1], 14 * pl, [255, 150, 70]); }
     for (const p of P) {
       let col = PC[p.i], sc = 1;
       if (!p.alive) { sc = 1 - (t - p.fall) / 700; if (sc <= 0) continue; col = dark(col, Math.max(.2, sc)); }
-      const r = PR * sc; if (p.alive) glow(p.x, p.y, 46, dark(col, .5));
-      disc(p.x, p.y, r + 2, dark(col, .5)); disc(p.x, p.y, r, col); disc(p.x - r * .3, p.y - r * .3, Math.max(1, r / 4), light(col, 70));
-      if (p.alive) text(String(p.i + 1), p.x, p.y, { size: 17, bold: true, color: [12, 14, 28] });
+      const x = interpolate(p.prevX ?? p.x, p.x, blend), y = interpolate(p.prevY ?? p.y, p.y, blend);
+      const r = PR * sc; if (p.alive) glow(x, y, 46, dark(col, .5));
+      disc(x, y, r + 2, dark(col, .5)); disc(x, y, r, col); disc(x - r * .3, y - r * .3, Math.max(1, r / 4), light(col, 70));
+      if (p.alive) text(String(p.i + 1), x, y, { size: 17, bold: true, color: [12, 14, 28] });
     }
     for (const p of P) chip(n < 4 ? 14 + p.i * 200 : 10 + p.i * 190, 10, `${PN[p.i]}  ${wins[p.i]}`, PC[p.i]);
     if (t < S.msg[1]) pill(S.msg[0], 80);
   }
-  if (!await countdown(draw)) return 'menu';
-  S.start = now(); S.next = S.start + 6000;
-  for (;;) {
-    const t = now(), ar = arenaR(t);
-    if (pump().keys.some(e => is(e, 'Escape'))) return 'menu';
+  function update(t) {
+    const ar = arenaR(t);
     const ice = t < S.ice, [fr, acc] = ice ? [.975, .25] : [.9, .55];
     if (t >= S.next && !ice && !S.blast) {
       S.next = t + rnd(6000, 10000);
@@ -37,6 +48,7 @@ async function sumoRound(n, wins) {
       else { const a = rnd(0, 6.283), d = rnd(0, ar * .6); S.blast = [CX + d * Math.cos(a), CY + d * Math.sin(a), t + 1500]; S.msg = ['ВЗРЫВ! Бегите!', t + 1500]; sfx('bad'); }
     }
     for (const p of P) {
+      p.prevX = p.x; p.prevY = p.y;
       if (p.alive) { const [u, d, l, r] = ctrl[p.i].map(c => held.has(c)); p.vx += (+r - +l) * acc; p.vy += (+d - +u) * acc; p.vx *= fr; p.vy *= fr; } else { p.vx *= .95; p.vy *= .95; }
       p.x += p.vx; p.y += p.vy;
     }
@@ -55,7 +67,18 @@ async function sumoRound(n, wins) {
       }
     }
     for (const p of P) if (p.alive && Math.hypot(p.x - CX, p.y - CY) > ar + 4) { p.alive = false; p.fall = t; burst(p.x, p.y, PC[p.i], 25, 5, 40); sfx('bad'); }
-    draw(t); updateFx(); drawFx(); await present();
+  }
+  if (!await countdown(draw)) return 'menu';
+  S.start = now(); S.next = S.start + 6000;
+  const step = simulationClock();
+  let prevFrame = now();
+  for (;;) {
+    const t = now();
+    if (pump().keys.some(e => is(e, 'Escape'))) return 'menu';
+    draw(t, step(t, update));
+    drawFx();
+    await presentLive((t - prevFrame) / FRAME_MS);
+    prevFrame = t;
     const alive = P.filter(p => p.alive);
     if (alive.length <= 1 && S.end === null) S.end = t + 1200;
     if (S.end !== null && t >= S.end) {
@@ -64,4 +87,13 @@ async function sumoRound(n, wins) {
     }
   }
 }
-async function sumo() { const n = await choosePlayers('Сумо-арена', [255, 105, 200]); if (!n) return; const wins = Array(n).fill(0); while (await sumoRound(n, wins) === 'again'); }
+async function sumo() {
+  const n = await configureGame('Сумо', 'Останься на арене последним.', 'sumo', [{ options: [
+    [2, 2, 'Два игрока', 'WASD и стрелки'],
+    [3, 3, 'Три игрока', 'Третий игрок управляет клавишами IJKL'],
+    [4, 4, 'Четыре игрока', 'Четвёртый игрок использует цифровой блок']
+  ] }]);
+  if (!n) return;
+  const wins = Array(n).fill(0);
+  while (await sumoRound(n, wins) === 'again') { /* Следующий раунд. */ }
+}

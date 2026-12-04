@@ -3,6 +3,10 @@
 //  - существительные (GitHub, Harrix/Russian-Nouns) -> ЗАГАДЫВАЕМЫЕ слова (NET.sec) и допустимые попытки
 //  - все слова русского языка (Hugging Face, MirrorAzure/russian-words) -> допустимые попытки (NET[5], NET[6])
 const NET = { 5: new Set(), 6: new Set(), sec: { 5: new Set(), 6: new Set() }, status: 'загрузка словаря из интернета…', ok: false };
+const BLOCKED = new Set(['оргазм', 'пиндос', 'параша', 'нацмен', 'похоть']);
+const SECRET = { 5: WORDS5.filter(w => !BLOCKED.has(w)), 6: WORDS6.filter(w => !BLOCKED.has(w)) };
+// загадываемые слова: встроенные + существительные, скачанные из интернета
+const secretPool = n => { const s = new Set(SECRET[n]); for (const w of NET.sec[n]) if (!BLOCKED.has(w)) s.add(w); return [...s]; };
 const NET_SOURCES = [
   { url: 'https://raw.githubusercontent.com/Harrix/Russian-Nouns/main/dist/russian_nouns.txt', secret: true },
   { url: 'https://huggingface.co/datasets/MirrorAzure/russian-words/resolve/main/words.txt', secret: false },

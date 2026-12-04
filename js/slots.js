@@ -31,17 +31,30 @@ const SLOT = (() => {
 // ===CORE-END===
 
 const SLOT_EMO = ['🍒', '🍋', '🍉', '🍇', '🔔', '💎', null, '👑', '⭐'];
-const SLOT_BETS = [10, 20, 50, 100, 200, 500];
+const SLOT_BETS = [250_000, 500_000, 1_000_000, 2_000_000, 5_000_000, 10_000_000];
+const SLOT_START_BALANCE = 20_000_000;
+const SLOT_DEFAULT_BET = 1_000_000;
 const SLOT_KEY = 'arcada_slots_balance';
-function slotSym(id, x, y, s = 1, alpha = 1) {
-  g.save(); g.globalAlpha = alpha;
+function paintSlotSymbol(id, x, y, s) {
+  g.save();
   if (id === SLOT.SEVEN) {
     g.font = `italic 900 ${Math.round(78 * s)}px ${FF}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.lineWidth = 6 * s; g.lineJoin = 'round'; g.strokeStyle = 'rgb(255,208,84)'; g.strokeText('7', x, y + 4); g.fillStyle = 'rgb(235,40,60)'; g.fillText('7', x, y + 4);
+    g.lineWidth = 6 * s; g.lineJoin = 'round'; g.strokeStyle = '#d3fa74'; g.strokeText('7', x, y + 4); g.fillStyle = 'rgb(235,40,60)'; g.fillText('7', x, y + 4);
   } else text(SLOT_EMO[id], x, y + 2, { size: Math.round(60 * s) });
   if (id === SLOT.WILD) text('WILD', x, y + 38 * s, { size: 12 * s, bold: true, color: GOLD });
   if (id === SLOT.SC) text('SCATTER', x, y + 38 * s, { size: 11 * s, bold: true, color: [140, 230, 255] });
   g.restore();
+}
+const slotSprites = new Map();
+function slotSym(id, x, y, s = 1, alpha = 1) {
+  let sprite = slotSprites.get(id);
+  if (!sprite) {
+    sprite = bakeSprite(200, 200, () => paintSlotSymbol(id, 100, 100, 2));
+    slotSprites.set(id, sprite);
+  }
+  g.globalAlpha = alpha;
+  g.drawImage(sprite, x - 50 * s, y - 50 * s, 100 * s, 100 * s);
+  g.globalAlpha = 1;
 }
 const money = n => Math.round(n).toLocaleString('ru-RU');
 const fmtX = m => { const v = m / 10; return v >= 100 ? String(Math.round(v)) : String(Math.round(v * 10) / 10).replace('.', ','); };
@@ -51,10 +64,8 @@ async function slotsMatch() {
   const CW = 118, CH = 100, GAP = 6, VS = .62;
   // Баланс всегда сбрасывается при каждом заходе в игру / на сайт
   try { localStorage.removeItem(SLOT_KEY); } catch (_) { }
-  let balance = 1000, bet = 20, dispBal = 0, dispWin = 0, winAmt = 0, wins = [], fr = 0, auto = false, showPay = false;
-  const save = () => {}; // не сохраняем между сессиями
-  dispBal = balance;
-  const reels = [0, 1, 2, 3, 4].map(i => ({ i, off: 0, v: 0, phase: 'idle', map: new Map([[0, SLOT.draw(SLOT.COUNTS[i])], [1, SLOT.draw(SLOT.COUNTS[i])], [2, SLOT.draw(SLOT.COUNTS[i])]]), stopAt: 0, res: null, o0: 0, dl: 0, dur: 1, sf: 0, F: 0 }));
+  let balance = SLOT_START_BALANCE, bet = SLOT_DEFAULT_BET, dispBal = SLOT_START_BALANCE, dispWin = 0, winAmt = 0, wins = [], fr = 0, auto = false, showPay = false;
+  const reels = [0, 1, 2, 3, 4].map(i => ({ i, off: 0, previousOff: 0, v: 0, phase: 'idle', map: new Map([[0, SLOT.draw(SLOT.COUNTS[i])], [1, SLOT.draw(SLOT.COUNTS[i])], [2, SLOT.draw(SLOT.COUNTS[i])]]), stopAt: 0, res: null, o0: 0, dl: 0, dur: 1, sf: 0, F: 0 }));
   let state = 'idle', winStart = 0, idleSince = 0, banner = null, quick = false, result = null;
   const L = () => { const cx = W / 2, x0 = cx - (5 * CW + 4 * GAP) / 2, y0 = 112, sx = cx - 323; return { cx, x0, y0, sx, bal: [sx, 462, 150, 74], bt: [sx + 162, 462, 190, 74], win: [sx + 364, 462, 150, 74], spin: [sx + 594, 499, 44], auto: [cx - 150, 548, 130, 30], pay: [cx + 20, 548, 130, 30] }; };
   const cellXY = (l, i, r) => [l.x0 + i * (CW + GAP) + CW / 2, l.y0 + r * CH + CH / 2];
@@ -65,7 +76,7 @@ async function slotsMatch() {
   fitBet();
   function startSpin(t) {
     fitBet(); if (state === 'spin' || balance < bet) return;
-    balance -= bet; save(); winAmt = 0; wins = []; dispWin = 0; banner = null; quick = false; state = 'spin';
+    balance -= bet; winAmt = 0; wins = []; dispWin = 0; banner = null; quick = false; state = 'spin';
     result = SLOT.spin();
     reels.forEach((r, i) => { r.phase = 'spin'; r.v = 0; r.res = result[i]; r.stopAt = fr + 14 + i * 7 + 52 + i * 14; r.delay = fr + i * 5; });
     // интрига: если на первых барабанах уже две звезды — последние барабаны тормозят дольше
@@ -77,7 +88,7 @@ async function slotsMatch() {
     state = 'result'; wins = SLOT.evaluate(result); winStart = fr; idleSince = fr;
     const total = wins.reduce((s, w) => s + w.mult, 0); winAmt = Math.round(total * lineBet());
     if (winAmt > 0) {
-      balance += winAmt; save(); sfx('bonus'); const l = L();
+      balance += winAmt; sfx('bonus'); const l = L();
       wins.forEach(w => w.cells.forEach(([i, r]) => { const [x, y] = cellXY(l, i, r); burst(x, y, GOLD, 8, 4, 36, 3); }));
       const k = winAmt / bet;
       if (k >= 10) {
@@ -88,10 +99,9 @@ async function slotsMatch() {
     fitBet();
   }
   function updateReels() {
-    let allDone = state === 'spin';
     for (const r of reels) {
+      r.previousOff = r.off;
       if (r.phase === 'spin') {
-        allDone = false;
         if (fr >= r.delay) r.v += (VS - r.v) * .22;
         r.off += r.v;
         if (fr >= r.stopAt && r.v > VS * .9) {
@@ -100,37 +110,54 @@ async function slotsMatch() {
           r.dur = Math.max(10, Math.round(3 * r.dl / r.v)); r.sf = 0; r.phase = 'stop';
         }
       } else if (r.phase === 'stop') {
-        allDone = false; r.sf++; const p = Math.min(1, r.sf / r.dur);
+        r.sf++; const p = Math.min(1, r.sf / r.dur);
         r.off = r.o0 + r.dl * (1 - Math.pow(1 - p, 3)); r.v = VS * (1 - p);
         if (p >= 1) { r.off = r.F; r.phase = 'settle'; r.sf = 0; r.v = 0; tone(150, 60, .22, 'square', -200); if (result[r.i].includes(SLOT.SC)) tone(900, 120, .18, 'sine', 600); }
       } else if (r.phase === 'settle') {
         r.sf++; const k = r.sf / 12; r.off = r.F + .07 * Math.sin(k * Math.PI) * (1 - k);
-        if (r.sf >= 12) { r.map = new Map([[0, r.res[0]], [1, r.res[1]], [2, r.res[2]]]); r.off = 0; r.phase = 'idle'; }
+        if (r.sf >= 12) { r.map = new Map([[0, r.res[0]], [1, r.res[1]], [2, r.res[2]]]); r.off = r.previousOff = 0; r.phase = 'idle'; }
       }
     }
     if (state === 'spin' && reels.every(r => r.phase === 'idle')) endSpin(now());
   }
-  function drawReels(l, t) {
+  const reelFace = bakeSprite(CW, 3 * CH, () => {
+    const gradient = g.createLinearGradient(0, 0, 0, 3 * CH);
+    gradient.addColorStop(0, '#111a14');
+    gradient.addColorStop(.5, '#354a38');
+    gradient.addColorStop(1, '#111a14');
+    g.fillStyle = gradient;
+    g.fillRect(0, 0, CW, 3 * CH);
+  });
+  const reelShade = bakeSprite(CW, 3 * CH, () => {
+    const shade = g.createLinearGradient(0, 0, 0, 3 * CH);
+    shade.addColorStop(0, '#0009');
+    shade.addColorStop(.22, '#0000');
+    shade.addColorStop(.78, '#0000');
+    shade.addColorStop(1, '#0009');
+    g.fillStyle = shade;
+    g.fillRect(0, 0, CW, 3 * CH);
+  });
+  function drawReels(l, blend) {
     // рамка и лампочки
     const fx = l.x0 - 16, fy = l.y0 - 16, fw = 5 * CW + 4 * GAP + 32, fh = 3 * CH + 32;
-    glow(l.cx, l.y0 + 1.5 * CH, 420, [60, 30, 110]);
-    panel(fx, fy, fw, fh, { fill: 'rgba(14,10,30,.95)', stroke: 'rgb(255,208,84)', r: 22, lw: 3 });
+    glow(l.cx, l.y0 + 1.5 * CH, 420, [48, 77, 42]);
+    panel(fx, fy, fw, fh, { fill: '#171f19', stroke: '#d3fa74', r: 22, lw: 3 });
     for (let k = 0; k < 26; k++) {
-      const on = (k + (fr / 14 | 0)) % 2 === 0, x = fx + 18 + k * (fw - 36) / 25; disc(x, fy - 1, 3, on ? GOLD : [90, 70, 30]); disc(x, fy + fh + 1, 3, on ? [90, 70, 30] : GOLD);
+      const on = (k + (fr / 14 | 0)) % 2 === 0, x = fx + 18 + k * (fw - 36) / 25; disc(x, fy - 1, 3, on ? GOLD : [70, 84, 55]); disc(x, fy + fh + 1, 3, on ? [70, 84, 55] : GOLD);
     }
     reels.forEach((rl, i) => {
       const x = l.x0 + i * (CW + GAP);
       g.save(); g.beginPath(); g.roundRect(x, l.y0, CW, 3 * CH, 8); g.clip();
-      const gr = g.createLinearGradient(0, l.y0, 0, l.y0 + 3 * CH); gr.addColorStop(0, '#171230'); gr.addColorStop(.5, '#2a2152'); gr.addColorStop(1, '#171230'); g.fillStyle = gr; g.fillRect(x, l.y0, CW, 3 * CH);
-      const k0 = Math.floor(-rl.off) - 1, mov = rl.phase === 'spin' || rl.phase === 'stop';
+      g.drawImage(reelFace, x, l.y0);
+      const off = interpolate(rl.previousOff, rl.off, blend);
+      const k0 = Math.floor(-off) - 1, mov = rl.phase === 'spin' || rl.phase === 'stop';
       for (let k = k0; k <= k0 + 4; k++) {
-        const cy = l.y0 + (rl.off + k) * CH + CH / 2; if (cy < l.y0 - CH || cy > l.y0 + 4 * CH) continue;
+        const cy = l.y0 + (off + k) * CH + CH / 2; if (cy < l.y0 - CH || cy > l.y0 + 4 * CH) continue;
         g.save(); g.translate(x + CW / 2, cy); if (mov) g.scale(1, 1 + rl.v * .5);
         slotSym(symAt(rl, k), 0, 0, 1, mov ? .8 : 1); g.restore();
       }
-      const sh = g.createLinearGradient(0, l.y0, 0, l.y0 + 3 * CH); sh.addColorStop(0, 'rgba(0,0,0,.6)'); sh.addColorStop(.22, 'rgba(0,0,0,0)'); sh.addColorStop(.78, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.6)');
-      g.fillStyle = sh; g.fillRect(x, l.y0, CW, 3 * CH); g.restore();
-      if (i) { g.fillStyle = 'rgba(255,208,84,.25)'; g.fillRect(x - GAP / 2 - .5, l.y0, 1, 3 * CH); }
+      g.drawImage(reelShade, x, l.y0); g.restore();
+      if (i) { g.fillStyle = '#9abb6840'; g.fillRect(x - GAP / 2 - .5, l.y0, 1, 3 * CH); }
     });
     // подсветка выигрышных линий
     if (state === 'result' && wins.length) {
@@ -146,29 +173,39 @@ async function slotsMatch() {
       else pill(`Выигрыш: ${wins.length} ${wins.length === 1 ? 'комбинация' : 'комбинации'}`, 84, GOLD);
     }
   }
-  function box(r, label, val, col = INK) {
-    panel(r[0], r[1], r[2], r[3], { fill: 'rgba(255,255,255,.06)', stroke: 'rgba(255,208,84,.35)', r: 16 });
-    text(label, r[0] + r[2] / 2, r[1] + 20, { size: 13, bold: true, color: MUTED }); text(val, r[0] + r[2] / 2, r[1] + 50, { size: 28, bold: true, color: col });
+  function amount(value, x, y, maxWidth, color = INK) {
+    const size = 28;
+    const label = money(value);
+    const fitted = size * Math.min(1, maxWidth / tw(label, size, true));
+    text(label, x, y, { size: fitted, bold: true, color });
   }
-  function drawUI(l, t) {
-    box(l.bal, 'БАЛАНС', money(dispBal)); box(l.win, 'ВЫИГРЫШ', money(dispWin), dispWin > 0 ? GOLD : INK);
-    const b = l.bt; panel(b[0], b[1], b[2], b[3], { fill: 'rgba(255,255,255,.06)', stroke: 'rgba(255,208,84,.35)', r: 16 });
-    text('СТАВКА', b[0] + b[2] / 2, b[1] + 20, { size: 13, bold: true, color: MUTED }); text(money(bet), b[0] + b[2] / 2, b[1] + 50, { size: 28, bold: true });
+  function box(r, label, value, color = INK) {
+    panel(r[0], r[1], r[2], r[3], { fill: 'rgba(255,255,255,.06)', stroke: '#9abb6860', r: 16 });
+    text(label, r[0] + r[2] / 2, r[1] + 20, { size: 13, bold: true, color: MUTED });
+    amount(value, r[0] + r[2] / 2, r[1] + 50, r[2] - 18, color);
+  }
+  function drawUI(l) {
+    box(l.bal, 'БАЛАНС', dispBal);
+    box(l.win, 'ВЫИГРЫШ', dispWin, dispWin > 0 ? GOLD : INK);
+    const b = l.bt;
+    panel(b[0], b[1], b[2], b[3], { fill: 'rgba(255,255,255,.06)', stroke: '#9abb6860', r: 16 });
+    text('СТАВКА', b[0] + b[2] / 2, b[1] + 20, { size: 13, bold: true, color: MUTED });
+    amount(bet, b[0] + b[2] / 2, b[1] + 50, b[2] - 72);
     const dis = state === 'spin';
-    for (const [dx, s] of [[16, '−'], [b[2] - 16, '+']]) { const hov = inRect(mouse, [b[0] + dx - 16, b[1] + 30, 32, 34]) && !dis; disc(b[0] + dx, b[1] + 48, 14, hov ? [255, 208, 84] : dis ? [50, 52, 70] : [90, 96, 130]); text(s, b[0] + dx, b[1] + 48, { size: 22, bold: true, color: [10, 10, 20] }); }
+    for (const [dx, s] of [[16, '−'], [b[2] - 16, '+']]) { const hov = inRect(mouse, [b[0] + dx - 16, b[1] + 30, 32, 34]) && !dis; disc(b[0] + dx, b[1] + 48, 14, hov ? [255, 208, 84] : dis ? [49, 61, 52] : [80, 103, 85]); text(s, b[0] + dx, b[1] + 48, { size: 22, bold: true, color: [10, 10, 20] }); }
     const [sx, sy, sr] = l.spin, broke = balance < SLOT_BETS[0], hov = Math.hypot(mouse.x - sx, mouse.y - sy) < sr, busy = state === 'spin';
     glow(sx, sy, 70, busy ? [60, 60, 90] : broke ? [255, 150, 60] : [40, 200, 120]);
     disc(sx, sy, sr + 4, [255, 208, 84]); disc(sx, sy, sr, busy ? [70, 74, 100] : broke ? [230, 120, 40] : hov ? [60, 230, 140] : [40, 190, 115]);
-    if (broke && !busy) { text('+1000', sx, sy - 6, { size: 20, bold: true, color: [20, 20, 30] }); text('монет', sx, sy + 14, { size: 13, bold: true, color: [20, 20, 30] }); }
+    if (broke && !busy) { text('+' + money(SLOT_START_BALANCE / 1_000_000) + ' млн', sx, sy - 6, { size: 17, bold: true, color: [20, 20, 30] }); text('монет', sx, sy + 14, { size: 13, bold: true, color: [20, 20, 30] }); }
     else { text(busy ? 'СТОП' : 'СПИН', sx, sy, { size: busy ? 19 : 22, bold: true, color: [10, 20, 14] }); }
     for (const [r, s, on] of [[l.auto, 'АВТО: ' + (auto ? 'ВКЛ' : 'ВЫКЛ'), auto], [l.pay, 'ТАБЛИЦА ВЫПЛАТ', showPay]]) {
-      const h = inRect(mouse, r); panel(r[0], r[1], r[2] + (r === l.pay ? 20 : 0), r[3], { fill: on ? 'rgba(255,208,84,.2)' : `rgba(255,255,255,${h ? .1 : .05})`, stroke: css(on ? GOLD : MUTED, .5), r: 15 });
+      const h = inRect(mouse, r); panel(r[0], r[1], r[2] + (r === l.pay ? 20 : 0), r[3], { fill: on ? '#9abb6836' : `rgba(255,255,255,${h ? .1 : .05})`, stroke: css(on ? GOLD : MUTED, .5), r: 15 });
       text(s, r[0] + (r[2] + (r === l.pay ? 20 : 0)) / 2, r[1] + 15, { size: 13, bold: true, color: on ? GOLD : MUTED });
     }
   }
   function drawPay(l) {
-    g.fillStyle = 'rgb(4,4,14)'; g.fillRect(0, 0, W, H);
-    panel(l.cx - 330, 26, 660, 560, { fill: 'rgba(22,18,46,.98)', stroke: 'rgba(255,208,84,.6)', r: 26, lw: 2 });
+    g.fillStyle = '#101412'; g.fillRect(0, 0, W, H);
+    panel(l.cx - 330, 26, 660, 560, { fill: '#19211b', stroke: '#9abb6899', r: 26, lw: 2 });
     text('ТАБЛИЦА ВЫПЛАТ', l.cx, 62, { size: 28, bold: true, color: GOLD }); text('значения — множитель ставки (за 3 / 4 / 5 символов на линии)', l.cx, 90, { size: 14, color: MUTED });
     [7, 6, 5, 4, 3, 2, 1, 0].forEach((id, k) => {
       const y = 140 + k * 50; slotSym(id, l.cx - 240, y, .5);
@@ -179,27 +216,45 @@ async function slotsMatch() {
     text('WILD заменяет любой символ, кроме SCATTER • 10 линий • выплаты слева направо', l.cx, 106, { size: 13, color: FAINT });
     hints([['P / ESC', 'закрыть']], H - 32);
   }
-  function drawAll(t) {
-    const l = L(); backdrop(t, [70, 30, 120], [20, 50, 110]);
+  function drawAll(t, blend) {
+    const l = L(); backdrop();
     text('ДЕМО-СЛОТЫ', l.cx, 40, { size: 34, bold: true, color: GOLD, shadow: true });
     if (!(state === 'result' && wins.length)) text('виртуальные монеты • играем только для развлечения, без реальных денег', l.cx, 78, { size: 14, color: MUTED });
-    drawReels(l, t); drawUI(l, t);
+    drawReels(l, blend); drawUI(l);
     if (banner) { // табло крупного выигрыша
       const k = fr - banner.f; if (k < 170) {
         const sc = 1 + .08 * Math.sin(k / 4), a = Math.min(1, k / 12) * Math.min(1, (170 - k) / 25);
-        g.save(); g.globalAlpha = a; g.fillStyle = 'rgba(5,4,16,.55)'; g.fillRect(0, l.y0 + 90, W, 120); g.translate(l.cx, l.y0 + 118); g.scale(sc, sc);
+        g.save(); g.globalAlpha = a; g.fillStyle = '#0a100bbe'; g.fillRect(0, l.y0 + 90, W, 120); g.translate(l.cx, l.y0 + 118); g.scale(sc, sc);
         glow(0, 0, 220, [255, 170, 40]); text(banner.text, 0, 0, { size: 46, bold: true, color: GOLD, shadow: true }); g.restore();
         text('+' + money(winAmt), l.cx, l.y0 + 178, { size: 40, bold: true, shadow: true, alpha: a });
-        if (k % 4 === 0) burst(rnd(l.x0, l.x0 + 600), l.y0 - 10, GOLD, 3, 3, 50, 4);
       }
     }
     hints([['Пробел', 'крутить / стоп'], ['↑ ↓', 'ставка'], ['A', 'авто'], ['P', 'выплаты'], ['ESC', 'меню']], H - 32);
-    updateFx(); drawFx();
+    drawFx();
     if (showPay) drawPay(l);
   }
 
+  function update(t) {
+    fr++;
+    if (auto && state !== 'spin' && balance >= bet && fr - idleSince > (state === 'idle' ? 0 : winAmt ? (banner ? 190 : 110) : 45)) startSpin(t);
+    if (auto && balance < bet) auto = false;
+    updateReels();
+    dispBal += (balance - dispBal) * .12;
+    if (Math.abs(balance - dispBal) < 1) dispBal = balance;
+    const target = state === 'result' ? winAmt : 0;
+    dispWin += (target - dispWin) * .1;
+    if (Math.abs(target - dispWin) < 1) dispWin = target;
+    if (banner) {
+      const elapsed = fr - banner.f;
+      const layout = L();
+      if (elapsed < 170 && elapsed % 4 === 0) burst(rnd(layout.x0, layout.x0 + 600), layout.y0 - 10, GOLD, 3, 3, 50, 4);
+    }
+  }
+
+  const step = simulationClock();
+  let painted, previousFrame = now();
   for (;;) {
-    fr++; const t = now(), { keys, clicks } = pump(), l = L(); let spinPress = false, betD = 0;
+    const t = now(), { keys, clicks } = pump(), l = L(); let spinPress = false, betD = 0;
     for (const e of keys) {
       if (is(e, 'Escape')) { if (showPay) showPay = false; else return 'menu'; }
       else if (is(e, 'KeyP')) showPay = !showPay;
@@ -218,15 +273,20 @@ async function slotsMatch() {
     if (betD && state !== 'spin') { const ix = Math.max(0, Math.min(SLOT_BETS.length - 1, SLOT_BETS.indexOf(bet) + betD)); if (SLOT_BETS[ix] <= balance || ix === 0) { bet = SLOT_BETS[ix]; sfx('beep'); } }
     if (spinPress) {
       if (state === 'spin') { if (!quick) { quick = true; reels.forEach(r => { if (r.phase === 'spin') r.stopAt = Math.min(r.stopAt, fr + 2 + r.i * 5); }); } }
-      else if (balance < SLOT_BETS[0]) { balance = 1000; bet = 20; save(); sfx('bonus'); }
+      else if (balance < SLOT_BETS[0]) {
+        balance = dispBal = SLOT_START_BALANCE;
+        bet = SLOT_DEFAULT_BET;
+        sfx('bonus');
+      }
       else startSpin(t);
     }
-    if (auto && state !== 'spin' && balance >= bet && fr - idleSince > (state === 'idle' ? 0 : winAmt ? (banner ? 190 : 110) : 45)) startSpin(t);
-    if (auto && balance < bet) auto = false;
-    updateReels();
-    dispBal += (balance - dispBal) * .12; if (Math.abs(balance - dispBal) < 1) dispBal = balance;
-    const target = state === 'result' ? winAmt : 0; dispWin += (target - dispWin) * .1; if (Math.abs(target - dispWin) < 1) dispWin = target;
-    drawAll(t); await present();
+    const blend = step(t, update);
+    const stamp = [canvasRevision, showPay, mouse.x, mouse.y, balance, bet, auto, Math.floor(fr / 14) % 2].join('|');
+    const animate = !showPay && (state === 'spin' || wins.length > 0 || FX.p.length > 0 || dispBal !== balance);
+    if (animate || stamp !== painted || spinPress) drawAll(t, blend);
+    painted = animate ? undefined : stamp;
+    await presentLive((t - previousFrame) / FRAME_MS);
+    previousFrame = t;
   }
 }
 async function slots() { await slotsMatch(); }

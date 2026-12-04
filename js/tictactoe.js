@@ -141,69 +141,19 @@ const TTT = (() => {
 })();
 
 async function tttMenu() {
-  // возвращает { size, need, vsAI } или null
-  let size = 3, vsAI = true;
-  for (;;) {
-    applySize();
-    const { keys, clicks } = pump();
-    for (const e of keys) {
-      if (is(e, 'Escape')) return null;
-      if (is(e, 'Digit3', 'Numpad3')) size = 3;
-      if (is(e, 'Digit5', 'Numpad5')) size = 5;
-      if (is(e, 'Digit1', 'Numpad1')) vsAI = false;
-      if (is(e, 'Digit2', 'Numpad2')) vsAI = true;
-      if (is(e, 'Enter', 'NumpadEnter', 'Space')) {
-        sfx('go');
-        return { size, need: size === 3 ? 3 : 4, vsAI };
-      }
-    }
-    const cards = [
-      { label: '3 × 3', sub: 'классика · 3 в ряд', val: 3, r: [W / 2 - 310, 150, 280, 120] },
-      { label: '5 × 5', sub: '4 в ряд до победы', val: 5, r: [W / 2 + 30, 150, 280, 120] },
-      { label: '1 на 1', sub: 'двое за компьютером', val: false, r: [W / 2 - 310, 310, 280, 120], kind: 'opp' },
-      { label: 'Против робота', sub: 'умный компьютер', val: true, r: [W / 2 + 30, 310, 280, 120], kind: 'opp' }
-    ];
-    for (const c of clicks) {
-      for (const card of cards) {
-        if (inRect(c, card.r)) {
-          sfx('beep');
-          if (card.kind === 'opp') vsAI = card.val;
-          else size = card.val;
-        }
-      }
-      // start button
-      if (inRect(c, [W / 2 - 120, 480, 240, 52])) {
-        sfx('go');
-        return { size, need: size === 3 ? 3 : 4, vsAI };
-      }
-    }
-    const t = now();
-    backdrop(t, [40, 30, 90], [20, 50, 100]);
-    text('КРЕСТИКИ-НОЛИКИ', W / 2, 50, { size: 18, bold: true, color: MUTED, spacing: 4 });
-    text('Выберите режим', W / 2, 90, { size: 32, bold: true });
-
-    for (const card of cards) {
-      const sel = card.kind === 'opp' ? vsAI === card.val : size === card.val;
-      const hov = inRect(mouse, card.r);
-      const col = sel ? GOLD : (hov ? [180, 200, 255] : MUTED);
-      panel(card.r[0], card.r[1] - (hov || sel ? 3 : 0), card.r[2], card.r[3], {
-        fill: sel ? 'rgba(255,208,84,.12)' : `rgba(255,255,255,${hov ? .09 : .05})`,
-        stroke: css(col, sel ? .9 : .35), r: 18, lw: 2
-      });
-      text(card.label, card.r[0] + card.r[2] / 2, card.r[1] + 48, { size: 28, bold: true, color: sel ? GOLD : INK });
-      text(card.sub, card.r[0] + card.r[2] / 2, card.r[1] + 82, { size: 15, color: MUTED });
-    }
-
-    const startHov = inRect(mouse, [W / 2 - 120, 480, 240, 52]);
-    panel(W / 2 - 120, 480, 240, 52, {
-      fill: startHov ? 'rgba(46,204,132,.25)' : 'rgba(46,204,132,.12)',
-      stroke: css(GREEN, startHov ? .95 : .55), r: 16, lw: 2
-    });
-    text('Играть', W / 2, 506, { size: 24, bold: true, color: GREEN });
-
-    hints([['3 / 5', 'размер'], ['1 / 2', 'соперник'], ['Enter', 'старт'], ['ESC', 'назад']]);
-    await present();
-  }
+  const values = await configureGame('Крестики-нолики', 'Выбери поле и соперника.', 'tictactoe', [
+    { label: 'Размер поля', initial: 3, options: [
+      [3, 3, '3 × 3', 'Три в ряд до победы'],
+      [5, 5, '5 × 5', 'Четыре в ряд до победы']
+    ] },
+    { label: 'Соперник', initial: true, options: [
+      [1, false, 'Вдвоём', 'За одним экраном'],
+      [2, true, 'Против робота', 'Одиночная партия']
+    ] }
+  ], false);
+  if (!values) return null;
+  const [size, vsAI] = values;
+  return { size, need: size === 3 ? 3 : 4, vsAI };
 }
 
 async function tttMatch(cfg) {
@@ -235,10 +185,10 @@ async function tttMatch(cfg) {
   }
 
   function draw(t) {
-    backdrop(t, dark(cols[turn - 1], .25), [12, 18, 40]);
+    backdrop();
     text('КРЕСТИКИ-НОЛИКИ', W / 2, 28, { size: 14, bold: true, color: MUTED, spacing: 3 });
     const sub = size === 3 ? '3×3 · три в ряд' : '5×5 · четыре в ряд';
-    text(sub + (vsAI ? ' · vs робот' : ' · 1 на 1'), W / 2, 52, { size: 16, color: FAINT });
+    text(sub + (vsAI ? ' · против робота' : ' · 1 на 1'), W / 2, 52, { size: 16, color: FAINT });
 
     // имена
     chip(40, 70, names[0] + ' ✕', cols[0]);
@@ -255,15 +205,15 @@ async function tttMatch(cfg) {
     const g0 = geom();
     // поле
     panel(g0.x0 - 12, g0.y0 - 12, g0.side + 24, g0.side + 24, {
-      fill: 'rgba(8,12,28,.8)', stroke: 'rgba(100,120,180,.35)', r: 16, lw: 2
+      fill: '#18201a', stroke: '#415545', r: 16, lw: 2
     });
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
       const px = g0.x0 + x * g0.cell, py = g0.y0 + y * g0.cell;
       const hov = !winInfo && !aiThinking && (!vsAI || turn === P1);
       const over = hov && inRect(mouse, [px, py, g0.cell, g0.cell]) && !board[y][x];
-      g.fillStyle = over ? 'rgba(255,255,255,.1)' : 'rgba(20,28,50,.9)';
+      g.fillStyle = over ? 'rgba(255,255,255,.1)' : '#26332a';
       g.fillRect(px + 2, py + 2, g0.cell - 4, g0.cell - 4);
-      g.strokeStyle = 'rgba(70,90,130,.4)';
+      g.strokeStyle = '#526755';
       g.lineWidth = 1;
       g.strokeRect(px + 2.5, py + 2.5, g0.cell - 5, g0.cell - 5);
 
@@ -316,8 +266,8 @@ async function tttMatch(cfg) {
     return false;
   }
 
+  let painted;
   for (;;) {
-    applySize();
     const g0 = geom();
     const { keys, clicks } = pump();
     for (const e of keys) if (is(e, 'Escape')) return 'menu';
@@ -347,10 +297,16 @@ async function tttMatch(cfg) {
       aiThinking = true;
       // небольшая пауза «думает»
       const thinkUntil = now() + 350 + Math.random() * 400;
+      let thinkingRevision = -1;
       while (now() < thinkUntil) {
         for (const e of pump().keys) if (is(e, 'Escape')) return 'menu';
-        draw(now()); await present();
+        if (thinkingRevision !== canvasRevision) {
+          draw(now());
+          thinkingRevision = canvasRevision;
+        }
+        await present();
       }
+      painted = undefined;
       const mv = TTT.bestMove(board, need, P2, P1);
       aiThinking = false;
       if (mv) {
@@ -365,8 +321,13 @@ async function tttMatch(cfg) {
       }
     }
 
-    draw(now());
-    updateFx(); drawFx();
+    const hover = cellAt(g0, mouse.x, mouse.y);
+    const stamp = [canvasRevision, turn, hover, msg].join('|');
+    if (FX.p.length || clicks.length || stamp !== painted) {
+      draw(now());
+      updateFx(); drawFx();
+    }
+    painted = FX.p.length ? undefined : stamp;
     await present();
   }
 }

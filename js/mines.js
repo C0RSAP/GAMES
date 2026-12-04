@@ -30,7 +30,7 @@ async function minesMatch() {
     };
     
     const drawBg = (t) => { 
-        backdrop(t, [30, 40, 50], [15, 20, 30]); 
+        backdrop(); 
         text(`САПЁР`, W/2, 40, { size: 40, bold: true, color: [100, 200, 255] }); 
         text('ЛКМ — открыть, Пробел + ЛКМ — поставить флажок 🚩', W/2, 75, { color: MUTED }); 
     };
@@ -38,8 +38,9 @@ async function minesMatch() {
     if (!await countdown(drawBg)) return 'menu';
     
     const ox = (W - cols*cs)/2, oy = 110;
-    const colors = ['#fff', '#4a90e2', '#50c878', '#e74c3c', '#9b59b6', '#f1c40f', '#e67e22', '#34495e', '#000'];
+    const colors = [null, [21, 80, 153], [33, 98, 47], [168, 47, 54], [113, 64, 130], [112, 80, 18], [132, 63, 25], [52, 73, 94], [25, 50, 34]];
     
+    let lastBoard;
     for (;;) {
         const t = now(), { keys, clicks } = pump();
         for (const e of keys) if (is(e, 'Escape')) return 'menu';
@@ -61,19 +62,24 @@ async function minesMatch() {
             }
         }
         
+        const hoverX = Math.floor((mouse.x - ox) / cs), hoverY = Math.floor((mouse.y - oy) / cs);
+        const hover = hoverX >= 0 && hoverX < cols && hoverY >= 0 && hoverY < rows ? hoverY * cols + hoverX : -1;
+        const stamp = canvasRevision + '|' + hover;
+        if (stamp === lastBoard && !clicks.length && !FX.p.length) { await present(); continue; }
+        lastBoard = stamp;
         drawBg(t);
-        
-        panel(ox - 6, oy - 6, cols*cs + 12, rows*cs + 12, { fill: 'rgba(0,0,0,0.5)', r: 10, stroke: 'rgba(255,255,255,0.1)' });
+
+        panel(ox - 6, oy - 6, cols*cs + 12, rows*cs + 12, { fill: '#191f1b', r: 10, stroke: 'rgba(255,255,255,0.1)' });
         
         for(let r=0; r<rows; r++) for(let c=0; c<cols; c++) {
             let x = ox + c*cs, y = oy + r*cs, cell = grid[r][c];
             if(cell.r) {
-                panel(x+1, y+1, cs-2, cs-2, { fill: 'rgba(255,255,255,0.9)', r: 6 });
+                panel(x+1, y+1, cs-2, cs-2, { fill: '#e4ebd8', r: 6 });
                 if(cell.m) { text('💣', x+cs/2, y+cs/2+2, { size: 22 }); }
-                else if(cell.adj > 0) text(cell.adj, x+cs/2, y+cs/2+2, { size: 26, bold: true, color: css(colors[cell.adj]) });
+                else if(cell.adj > 0) text(cell.adj, x+cs/2, y+cs/2+2, { size: 26, bold: true, color: colors[cell.adj] });
             } else {
                 let hov = inRect(mouse, [x, y, cs, cs]) && !over && !win;
-                panel(x+1, y+1, cs-2, cs-2, { fill: hov ? 'rgba(255,255,255,0.3)' : 'rgba(255,255,255,0.15)', r: 6, stroke: 'rgba(255,255,255,0.3)' });
+                panel(x+1, y+1, cs-2, cs-2, { fill: hov ? '#4b6350' : '#2c3b30', r: 6, stroke: 'rgba(255,255,255,0.3)' });
                 if(cell.f) text('🚩', x+cs/2, y+cs/2+2, { size: 22 });
                 if(over && cell.m && !cell.f) text('💣', x+cs/2, y+cs/2+2, { size: 22, alpha: 0.5 });
             }

@@ -3,45 +3,63 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  
-  <!-- Название и ваша новая иконка на вкладке браузера -->
-  <title>АРКАДА • 13 ИГР</title>
-  <link rel="icon" type="image/png" href="icon.png?v=3">
-  
-  <!-- Ваши стили -->
-  <link rel="stylesheet" href="css/style.css">
-
-  <!-- Оформление карточки ссылки в Telegram, VK и Discord -->
-  <meta name="theme-color" content="#0d0d1a">
+  <title>АРКАДА — 17 браузерных игр</title>
+  <meta name="description" content="17 браузерных игр: бильярд 3D, шахматы, шашки, аркады и игры на двоих.">
+  <meta name="theme-color" content="#101412">
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://arcada.cfd">
-  <meta property="og:site_name" content="ARCADA.CFD">
-  <meta property="og:title" content="АРКАДА — 13 игр на одном экране (2027 Edition)">
-  <meta property="og:description" content="🏓 Понг+ • 🥋 Сумо • 🤠 Дуэль • 🔤 Виселица • 🟩 Wordle • 🏎️ Гонка • 🐥 Флаппи • 👻 Пэкмен • 💣 Сапёр • 🎱 Бильярд • 🎰 Слоты • 🚢 Морской бой • ⭕ Крестики. Заходи играть в одиночку, вдвоём или компанией.">
-  <meta property="og:image" content="https://arcada.cfd/icon.png">
+  <meta property="og:title" content="АРКАДА — 17 браузерных игр">
+  <meta property="og:description" content="Бильярд 3D, «Морской бой» с роботом, новые аркады и игры на одной клавиатуре.">
+  <link rel="icon" href="icon.png?v=3">
+  <link rel="stylesheet" href="css/style.css">
+  <script defer src="js/engine.js"></script>
+  <script defer src="js/catalog-art.js"></script>
+  <script defer src="js/main.js"></script>
 </head>
-
-
-
 <body>
-<canvas id="game"></canvas>
-<script src="words/words5.js"></script>
-<script src="words/words6.js"></script>
-<script src="words/loader.js"></script>
-<script src="js/engine.js"></script>
-<script src="js/pong.js"></script>
-<script src="js/sumo.js"></script>
-<script src="js/duel.js"></script>
-<script src="js/hangman.js"></script>
-<script src="js/wordle.js"></script>
-<script src="js/race.js"></script>
-<script src="js/flappy.js"></script>
-<script src="js/pacman.js"></script>
-<script src="js/mines.js"></script>
-<script src="js/billiards.js"></script>
-<script src="js/slots.js"></script>
-<script src="js/battleship.js"></script>
-<script src="js/tictactoe.js"></script>
-<script src="js/main.js"></script>
+  <div id="lobby">
+    <header class="top wrap">
+      <a class="brand" href="#lobby"><span class="mark" aria-hidden="true">✦</span> АРКАДА<span class="brand-dot">.</span></a>
+      <div class="tools">
+        <button id="sound" class="utility" type="button" aria-pressed="true">Звук включён</button>
+        <button id="fullscreen" class="utility" type="button">На весь экран</button>
+      </div>
+    </header>
+    <main class="wrap">
+      <section class="feature" aria-labelledby="feature-title">
+        <canvas id="feature-art" width="780" height="360" aria-hidden="true"></canvas>
+        <div class="feature-content">
+          <h1 id="feature-title">Бильярд 3D</h1>
+          <p class="feature-description">Американский пул 8-ball с видом от кия и тремя ракурсами. Играй против робота или вдвоём за одним экраном.</p>
+          <button id="featured" class="primary" type="button">Играть в бильярд 3D <span aria-hidden="true">↗</span></button>
+        </div>
+      </section>
+      <section class="catalog" aria-labelledby="catalog-title">
+        <div class="catalog-head">
+          <div class="catalog-title"><h2 id="catalog-title">Все игры</h2><span id="game-count"></span></div>
+          <div class="filters" aria-label="Категории игр">
+            <button type="button" data-filter="all" aria-pressed="true">Все</button>
+            <button type="button" data-filter="arcade" aria-pressed="false">Аркады</button>
+            <button type="button" data-filter="logic" aria-pressed="false">Логика</button>
+            <button type="button" data-filter="local" aria-pressed="false">В компании</button>
+          </div>
+        </div>
+        <p id="load-status" role="status" hidden></p>
+        <div class="game-grid" id="game-grid"></div>
+      </section>
+    </main>
+    <footer class="wrap footer"><span>АРКАДА</span><span><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> выбор игры <kbd>Enter</kbd> запуск <kbd>M</kbd> звук</span></footer>
+  </div>
+  <div id="play" hidden>
+    <header class="play-bar">
+      <button id="back" class="utility" type="button" aria-label="Назад (Escape)">← Назад</button>
+      <span class="play-title" id="play-title"></span>
+      <div class="tools">
+        <a class="utility" id="open-pool" href="billiards-3d.html" hidden>Отдельная страница ↗</a>
+        <button id="pool-camera" class="utility" type="button" aria-label="Сменить ракурс (V)" aria-keyshortcuts="V" hidden>Ракурс <kbd>V</kbd></button>
+        <button id="play-fullscreen" class="utility" type="button" aria-label="На весь экран">⛶</button>
+      </div>
+    </header>
+    <div class="play-area"><canvas id="game" tabindex="-1" aria-label="Игровое поле"></canvas></div>
+  </div>
 </body>
 </html>

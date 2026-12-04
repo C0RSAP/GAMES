@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101412">
+  <meta name="description" content="Бильярд 3D. Американский пул 8-ball против робота или вдвоём.">
+  <title>Бильярд 3D — АРКАДА</title>
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="css/style.css">
+  <script defer src="js/engine.js"></script>
+  <script defer src="js/catalog-art.js"></script>
+  <script defer src="js/billiards.js"></script>
+  <script defer src="js/billiards-3d.js"></script>
+  <script defer src="js/pool-page.js"></script>
+</head>
+<body class="playing">
+  <main id="play">
+    <header class="play-bar">
+      <button id="back" class="utility" type="button" aria-label="Назад (Escape)">← Назад</button>
+      <span class="play-title">Бильярд 3D</span>
+      <div class="tools">
+        <button id="pool-camera" class="utility" type="button" aria-label="Сменить ракурс (V)" aria-keyshortcuts="V" hidden>Ракурс <kbd>V</kbd></button>
+        <button id="play-fullscreen" class="utility" type="button" aria-label="На весь экран">⛶</button>
+      </div>
+    </header>
+    <div class="play-area"><canvas id="game" tabindex="-1" aria-label="Бильярдный стол"></canvas></div>
+  </main>
+</body>
+</html>

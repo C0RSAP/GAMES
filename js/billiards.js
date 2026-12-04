@@ -2,12 +2,18 @@
 // ===== 21. Бильярд: американский пул «8-ball» (1 игрок против компьютера или 2 игрока) =====
 // ===CORE-START=== (чистая физика и правила, без рисования — их удобно тестировать отдельно)
 const BIL = (() => {
-  const TW = 760, TH = 380, R = 10, VMAX = 28, SUB = 8;
-  const RAIL = .78, REST = .97, FR = .003, FA = .09, STOP = .045;
-  const POCKETS = [[0, 0, 22], [TW / 2, 0, 20], [TW, 0, 22], [0, TH, 22], [TW / 2, TH, 20], [TW, TH, 22]];
+  const TW = 760, TH = 380, R = 10, VMAX = 28, SUB = 5;
+  const RAIL = .76, REST = .95, ROLL_DRAG = .075, SLIDE_DRAG = .15, STOP = .035;
+  const POCKETS = [[0, 0, 20], [TW / 2, 0, 18], [TW, 0, 20], [0, TH, 20], [TW / 2, TH, 18], [TW, TH, 20]];
+  const LONG_RAILS = [[24, TW / 2 - 23], [TW / 2 + 23, TW - 24]];
+  const SHORT_RAIL = [24, TH - 24];
+  const JAWS = [
+    ...LONG_RAILS.flatMap(range => range.flatMap(x => [[x, -2], [x, TH + 2]])),
+    ...SHORT_RAIL.flatMap(y => [[-2, y], [TW + 2, y]])
+  ];
   const kind = id => id === 0 ? 'cue' : id === 8 ? 'eight' : id < 8 ? 'solid' : 'stripe';
   const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-  const mk = (id, x, y) => ({ id, x, y, vx: 0, vy: 0, in: true });
+  const mk = (id, x, y) => ({ id, x, y, vx: 0, vy: 0, slip: 0, in: true });
 
   function rack() { // треугольник: 8 в центре, в углах основания — один сплошной и один полосатый
     const balls = [mk(0, TW * .25, TH / 2)], ax = TW * .72, dx = R * 1.732 + .3, dy = 2 * R + .3, slots = [];
@@ -19,56 +25,109 @@ const BIL = (() => {
     return balls;
   }
 
-  function step(balls, dt, ev) { // один подшаг физики
-    for (const b of balls) if (b.in) { b.x += b.vx * dt; b.y += b.vy * dt; }
-    for (const b of balls) if (b.in) for (const [px, py, pr] of POCKETS) if (Math.hypot(b.x - px, b.y - py) < pr) {
-      b.in = false; b.vx = b.vy = 0; ev.potted.push(b.id); ev.pots.push([px, py, b.id]); break;
-    }
+  function railImpulse(ball, nx, ny, ev) {
+    const normal = ball.vx * nx + ball.vy * ny;
+    if (normal >= 0) return;
+    const tx = ball.vx - normal * nx, ty = ball.vy - normal * ny;
+    ball.vx = tx * .96 - normal * RAIL * nx;
+    ball.vy = ty * .96 - normal * RAIL * ny;
+    ball.slip = Math.max(ball.slip, Math.min(1, -normal / 18));
+    ev.maxRail = Math.max(ev.maxRail, -normal);
+    if (ev.first !== null) ev.rail = true;
+  }
+
+  function step(balls, dt, ev) {
     for (const b of balls) {
-      if (!b.in) continue;
-      let hit = 0;
-      if (b.x < R) { b.x = R; hit = Math.abs(b.vx); b.vx = Math.abs(b.vx) * RAIL; }
-      else if (b.x > TW - R) { b.x = TW - R; hit = Math.abs(b.vx); b.vx = -Math.abs(b.vx) * RAIL; }
-      if (b.y < R) { b.y = R; hit = Math.max(hit, Math.abs(b.vy)); b.vy = Math.abs(b.vy) * RAIL; }
-      else if (b.y > TH - R) { b.y = TH - R; hit = Math.max(hit, Math.abs(b.vy)); b.vy = -Math.abs(b.vy) * RAIL; }
-      if (hit > .2) { ev.maxRail = Math.max(ev.maxRail, hit); if (ev.first !== null) ev.rail = true; }
-    }
-    for (let pass = 0; pass < 2; pass++) for (let i = 0; i < balls.length; i++) {
-      const a = balls[i]; if (!a.in) continue;
-      for (let j = i + 1; j < balls.length; j++) {
-        const b = balls[j]; if (!b.in) continue;
-        const dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy;
-        if (d2 >= 4 * R * R || d2 === 0) continue;
-        const rvx = b.vx - a.vx, rvy = b.vy - a.vy, pv = dx * rvx + dy * rvy;
-        if (pv >= 0) { // расходятся (или лежат рядом): просто раздвигаем
-          const d = Math.sqrt(d2), nx = dx / d, ny = dy / d, ov = (2 * R - d) / 2;
-          a.x -= nx * ov; a.y -= ny * ov; b.x += nx * ov; b.y += ny * ov; continue;
+      if (!b.in || (!b.vx && !b.vy)) continue;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      if (b.y < R || b.y > TH - R || b.x < R || b.x > TW - R) {
+        const pocket = POCKETS.find(([px, py, radius]) =>
+          (b.x - px) ** 2 + (b.y - py) ** 2 < (radius - 2) ** 2
+        );
+        if (pocket) {
+          b.in = false; b.vx = b.vy = b.slip = 0;
+          ev.potted.push(b.id); ev.pots.push([pocket[0], pocket[1], b.id, POCKETS.indexOf(pocket)]);
+          continue;
         }
-        // точный момент касания: откатываем оба шара назад к контакту, бьём, и доигрываем остаток шага
-        const vv = rvx * rvx + rvy * rvy; let tau = 0;
-        if (vv > 1e-12) tau = Math.min(dt, (pv + Math.sqrt(Math.max(pv * pv - vv * (d2 - 4 * R * R), 0))) / vv);
-        a.x -= a.vx * tau; a.y -= a.vy * tau; b.x -= b.vx * tau; b.y -= b.vy * tau;
-        const ex = b.x - a.x, ey = b.y - a.y, d = Math.hypot(ex, ey) || 2 * R, nx = ex / d, ny = ey / d;
-        const vn = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
-        if (vn > 0) {
-          const imp = vn * (1 + REST) / 2;
-          a.vx -= imp * nx; a.vy -= imp * ny; b.vx += imp * nx; b.vy += imp * ny;
-          ev.maxHit = Math.max(ev.maxHit, vn);
-          if (ev.first === null && (a.id === 0 || b.id === 0)) ev.first = a.id === 0 ? b.id : a.id;
+        if (LONG_RAILS.some(([min, max]) => b.x >= min && b.x <= max)) {
+          if (b.y < R) { b.y = R; railImpulse(b, 0, 1, ev); }
+          if (b.y > TH - R) { b.y = TH - R; railImpulse(b, 0, -1, ev); }
         }
-        a.x += a.vx * tau; a.y += a.vy * tau; b.x += b.vx * tau; b.y += b.vy * tau;
+        if (b.y >= SHORT_RAIL[0] && b.y <= SHORT_RAIL[1]) {
+          if (b.x < R) { b.x = R; railImpulse(b, 1, 0, ev); }
+          if (b.x > TW - R) { b.x = TW - R; railImpulse(b, -1, 0, ev); }
+        }
+        for (const [jx, jy] of JAWS) {
+          const dx = b.x - jx, dy = b.y - jy, d2 = dx * dx + dy * dy, radius = R + 2;
+          if (d2 >= radius * radius || d2 === 0) continue;
+          const d = Math.sqrt(d2), nx = dx / d, ny = dy / d;
+          b.x = jx + nx * radius;
+          b.y = jy + ny * radius;
+          railImpulse(b, nx, ny, ev);
+        }
+        // Кромка за устьем: шар, прошедший губки лузы, падает в карман.
+        if (b.x < -R || b.x > TW + R || b.y < -R || b.y > TH + R) {
+          const px = b.x < TW / 4 ? 0 : b.x > TW * .75 ? TW : TW / 2;
+          const py = b.y < TH / 2 ? 0 : TH;
+          b.in = false; b.vx = b.vy = b.slip = 0;
+          ev.potted.push(b.id); ev.pots.push([px, py, b.id, POCKETS.findIndex(([x, y]) => x === px && y === py)]);
+        }
       }
     }
-    for (const b of balls) if (b.in) { b.x = Math.max(R, Math.min(TW - R, b.x)); b.y = Math.max(R, Math.min(TH - R, b.y)); }
-    for (const b of balls) { // трение качения
-      if (!b.in) continue; const sp = Math.hypot(b.vx, b.vy); if (!sp) continue;
-      const ns = sp * (1 - FR * dt) - FA * dt;
-      if (ns < STOP) { b.vx = b.vy = 0; } else { b.vx *= ns / sp; b.vy *= ns / sp; }
+    for (let pass = 0; pass < 2; pass++) for (let i = 0; i < balls.length; i++) {
+      const a = balls[i];
+      if (!a.in) continue;
+      for (let j = i + 1; j < balls.length; j++) {
+        const b = balls[j];
+        if (!b.in || (!a.vx && !a.vy && !b.vx && !b.vy)) continue;
+        const dx = b.x - a.x, dy = b.y - a.y;
+        if (Math.abs(dx) >= 2 * R || Math.abs(dy) >= 2 * R) continue;
+        const d2 = dx * dx + dy * dy;
+        if (d2 >= 4 * R * R || d2 === 0) continue;
+        const d = Math.sqrt(d2);
+        const rvx = b.vx - a.vx, rvy = b.vy - a.vy;
+        const projection = dx * rvx + dy * rvy;
+        const relativeSpeed2 = rvx * rvx + rvy * rvy;
+        let nx = dx / d, ny = dy / d, earlier = 0;
+        if (projection < 0 && relativeSpeed2 > 1e-8) {
+          earlier = Math.min(dt, (projection + Math.sqrt(projection ** 2 + relativeSpeed2 * (4 * R * R - d2))) / relativeSpeed2);
+          const cx = dx - rvx * earlier, cy = dy - rvy * earlier, contact = Math.hypot(cx, cy);
+          nx = cx / contact;
+          ny = cy / contact;
+        }
+        const vn = -rvx * nx - rvy * ny;
+        if (vn <= 0) {
+          const overlap = (2 * R - d) / (2 * d);
+          a.x -= dx * overlap; a.y -= dy * overlap;
+          b.x += dx * overlap; b.y += dy * overlap;
+          continue;
+        }
+        const impulse = vn * (1 + REST) / 2, ix = impulse * nx, iy = impulse * ny;
+        // Учитываем новое направление движения с момента столкновения.
+        a.x -= ix * earlier; a.y -= iy * earlier;
+        b.x += ix * earlier; b.y += iy * earlier;
+        a.vx -= ix; a.vy -= iy; b.vx += ix; b.vy += iy;
+        a.slip = Math.max(a.slip, Math.min(1, impulse / 17));
+        b.slip = Math.max(b.slip, Math.min(1, impulse / 17));
+        ev.maxHit = Math.max(ev.maxHit, vn);
+        if (ev.first === null && (a.id === 0 || b.id === 0)) ev.first = a.id === 0 ? b.id : a.id;
+      }
+    }
+    for (const b of balls) {
+      if (!b.in || (!b.vx && !b.vy)) continue;
+      const speed = Math.hypot(b.vx, b.vy);
+      const next = speed - (ROLL_DRAG + SLIDE_DRAG * b.slip + speed * .0018) * dt;
+      b.slip = Math.max(0, b.slip - dt * .065);
+      if (next < STOP) b.vx = b.vy = b.slip = 0;
+      else { b.vx *= next / speed; b.vy *= next / speed; }
     }
   }
   const frame = (balls, ev) => { for (let k = 0; k < SUB; k++) step(balls, 1 / SUB, ev); };
   const moving = balls => balls.some(b => b.in && (b.vx || b.vy));
-  const newEv = (ownBefore, isBreak) => ({ potted: [], pots: [], first: null, rail: false, maxHit: 0, maxRail: 0, ownBefore, isBreak });
+  const newEv = (ownBefore, isBreak, calledPocket = null) => ({
+    potted: [], pots: [], first: null, rail: false, maxHit: 0, maxRail: 0, ownBefore, isBreak, calledPocket
+  });
   const speed = pw => Math.max(.5, VMAX * Math.pow(pw, 1.6));
   const pwOf = v => Math.min(1, Math.pow(v / VMAX, 1 / 1.6));
   const ownLeft = (balls, grp) => grp ? balls.filter(b => b.in && kind(b.id) === grp).length : 99;
@@ -86,8 +145,12 @@ const BIL = (() => {
     else if (ev.first === 8) foul = 'не тот шар';
     if (!foul && !obj.length && !eight && !respot8 && !ev.rail) foul = 'нет борта';
     if (eight) {
-      const win = me && ev.ownBefore === 0 && !foul;
-      return { foul, over: true, winner: win ? turn : 1 - turn, groups, keep: false, respot8, msg: win ? 'Чисто забита чёрная «8»' : (foul ? 'Чёрная «8» + фол' : 'Чёрная «8» забита раньше времени') };
+      const ready = !!me && ev.ownBefore === 0;
+      const correctPocket = Number.isInteger(ev.calledPocket) && ev.pots.some(([, , id, pocket]) => id === 8 && pocket === ev.calledPocket);
+      const win = ready && !foul && correctPocket;
+      const msg = win ? 'Восьмёрка забита в выбранную лузу' : foul ? 'Восьмёрка забита с фолом'
+        : !ready ? 'Восьмёрка забита раньше времени' : 'Восьмёрка забита в другую лузу';
+      return { foul, over: true, winner: win ? turn : 1 - turn, groups, keep: false, respot8, msg };
     }
     let assigned = null;
     if (!me && !foul && !ev.isBreak && obj.length) {
@@ -99,6 +162,7 @@ const BIL = (() => {
   }
 
   const freeAt = (balls, x, y, skipCue = true) => x >= R && x <= TW - R && y >= R && y <= TH - R &&
+    POCKETS.every(([px, py, radius]) => Math.hypot(x - px, y - py) > radius + 1) &&
     balls.every(b => !b.in || (skipCue && b.id === 0) || Math.hypot(b.x - x, b.y - y) > 2 * R + .5);
   function findFree(balls, x, y) {
     if (freeAt(balls, x, y)) return [x, y];
@@ -106,20 +170,6 @@ const BIL = (() => {
       const px = x + Math.cos(a) * d, py = y + Math.sin(a) * d; if (freeAt(balls, px, py)) return [px, py];
     }
     return [TW * .25, TH / 2];
-  }
-
-  // Луч прицела: ближайшее препятствие (шар или борт)
-  function ray(balls, cx, cy, ang) {
-    const dx = Math.cos(ang), dy = Math.sin(ang); let best = { t: 1e9, ball: null };
-    for (const b of balls) {
-      if (!b.in || b.id === 0) continue;
-      const fx = cx - b.x, fy = cy - b.y, bb = fx * dx + fy * dy, c = fx * fx + fy * fy - 4 * R * R, disc = bb * bb - c;
-      if (disc < 0) continue; const t = -bb - Math.sqrt(disc); if (t > 0 && t < best.t) best = { t, ball: b };
-    }
-    const lim = (p, d, lo, hi) => d > 1e-9 ? (hi - p) / d : d < -1e-9 ? (lo - p) / d : 1e9;
-    const tw = Math.min(lim(cx, dx, R, TW - R), lim(cy, dy, R, TH - R));
-    if (tw < best.t) best = { t: tw, ball: null };
-    return { x: cx + dx * best.t, y: cy + dy * best.t, ball: best.ball, t: best.t };
   }
 
   // ----- компьютерный игрок -----
@@ -136,7 +186,7 @@ const BIL = (() => {
   }
   function bestShot(balls, cx, cy, tg) {
     let best = null;
-    for (const t of tg) for (const [px, py] of POCKETS) {
+    for (const t of tg) for (const [pocket, [px, py]] of POCKETS.entries()) {
       let tx = px - t.x, ty = py - t.y; const tl = Math.hypot(tx, ty); if (tl < 1) continue; tx /= tl; ty /= tl;
       const gx = t.x - tx * 2 * R, gy = t.y - ty * 2 * R;
       if (gx < R - 1 || gx > TW - R + 1 || gy < R - 1 || gy > TH - R + 1) continue;
@@ -147,23 +197,32 @@ const BIL = (() => {
       const corner = Math.abs(px - TW / 2) > 5, inx = corner ? (px ? -1 : 1) / 1.414 : 0, iny = (py ? -1 : 1) / (corner ? 1.414 : 1);
       const ent = tx * -inx + ty * -iny; if (ent < (corner ? .5 : .62)) continue;
       const dist = cl + tl, score = cosA * cosA + ent * .25 - dist / 1600 - (corner ? 0 : .06);
-      if (!best || score > best.score) best = { score, ang: Math.atan2(vy, vx), dist, t, cosA };
+      if (!best || score > best.score) best = { score, ang: Math.atan2(vy, vx), cueDistance: cl, objectDistance: tl, cosA, pocket };
     }
     return best;
   }
   const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) * 2;
-  const SIGMA = [.05, .02, .006];
-  function aiPlan(balls, groups, turn, level, isBreak, sigmaOverride) {
-    const c = balls[0], sg = sigmaOverride !== undefined ? sigmaOverride : SIGMA[level];
+  function aiPlan(balls, groups, turn, isBreak) {
+    const c = balls[0], sg = .004;
     if (isBreak) return { ang: Math.atan2(TH / 2 - c.y, TW * .72 - c.x) + gauss() * sg * .5, v: VMAX * .92, shot: false };
     const tg = targets(balls, groups, turn), s = bestShot(balls, c.x, c.y, tg);
     if (s) {
-      const v = Math.min(VMAX, (Math.sqrt(.27 * s.dist) + 3.2 + (1 - s.cosA) * 7) * (1 + gauss() * .04 * (2 - level) * .5));
-      return { ang: s.ang + gauss() * sg, v, shot: true };
+      const objectSpeed = Math.sqrt(.205 * s.objectDistance + 8);
+      const v = Math.min(VMAX, Math.sqrt(.21 * s.cueDistance + (objectSpeed / (.95 * s.cosA)) ** 2) + 1.5);
+      return { ang: s.ang + gauss() * sg, v, pocket: s.pocket };
     }
-    let near = null; for (const t of tg) { const d = Math.hypot(t.x - c.x, t.y - c.y); if (!near || d < near.d) near = { d, t }; }
+    const direct = tg.filter(t => clear(balls, c.x, c.y, t.x, t.y, [0, t.id], 2 * R - .2));
+    let near = null;
+    for (const t of direct.length ? direct : tg) {
+      const d = Math.hypot(t.x - c.x, t.y - c.y);
+      if (!near || d < near.d) near = { d, t };
+    }
     const t = near ? near.t : balls.find(b => b.in && b.id), d = Math.hypot(t.x - c.x, t.y - c.y);
-    return { ang: Math.atan2(t.y - c.y, t.x - c.x) + gauss() * sg, v: Math.min(VMAX, 5 + d / 55), shot: false };
+    const pocket = POCKETS.reduce((closest, [x, y], i) => {
+      const [px, py] = POCKETS[closest];
+      return Math.hypot(t.x - x, t.y - y) < Math.hypot(t.x - px, t.y - py) ? i : closest;
+    }, 0);
+    return { ang: Math.atan2(t.y - c.y, t.x - c.x) + gauss() * sg, v: Math.min(VMAX, Math.sqrt(.21 * d) + 5), pocket };
   }
   function aiPlace(balls, groups, turn) {
     const tg = targets(balls, groups, turn); let best = null;
@@ -173,84 +232,231 @@ const BIL = (() => {
     }
     return best || { x: findFree(balls, TW * .25, TH / 2)[0], y: findFree(balls, TW * .25, TH / 2)[1] };
   }
-  return { TW, TH, R, VMAX, SUB, POCKETS, kind, rack, step, frame, moving, newEv, speed, pwOf, ownLeft, judge, freeAt, findFree, ray, aiPlan, aiPlace, bestShot, targets };
+  return { TW, TH, R, VMAX, SUB, POCKETS, LONG_RAILS, SHORT_RAIL, kind, rack, step, frame, moving, newEv, speed, pwOf, ownLeft, judge, freeAt, findFree, aiPlan, aiPlace, bestShot, targets };
 })();
 // ===CORE-END===
 
 // ----- рисование -----
 const BCOL = [null, [245, 200, 30], [30, 90, 200], [220, 40, 40], [120, 40, 160], [240, 120, 30], [30, 140, 70], [130, 30, 30], [20, 20, 24]];
-function bilBall(b, ghost) {
-  const R = BIL.R, col = b.id ? BCOL[b.id > 8 ? b.id - 8 : b.id] : null;
-  g.save(); g.translate(b.x, b.y); if (ghost) g.globalAlpha = ghost;
-  g.beginPath(); g.arc(2.5, 3.5, R, 0, 6.283); g.fillStyle = 'rgba(0,0,0,.32)'; g.fill();
-  g.beginPath(); g.arc(0, 0, R, 0, 6.283); g.clip();
-  g.fillStyle = (b.id === 0 || b.id > 8) ? '#f4f4ec' : css(col); g.fillRect(-R, -R, 2 * R, 2 * R);
-  if (b.id > 8) { g.fillStyle = css(col); g.fillRect(-R, -R * .56, 2 * R, R * 1.12); }
-  if (b.id) { g.beginPath(); g.arc(0, 0, R * .48, 0, 6.283); g.fillStyle = '#f6f6f0'; g.fill(); text(String(b.id), 0, .6, { size: 8.5, bold: true, color: [20, 20, 20] }); }
-  const gr = g.createRadialGradient(-3.5, -4, 1, 0, 0, R); gr.addColorStop(0, 'rgba(255,255,255,.6)'); gr.addColorStop(.35, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(0,0,0,.38)');
-  g.fillStyle = gr; g.fillRect(-R, -R, 2 * R, 2 * R); g.restore();
+const poolBalls = new Map();
+function bilBall(b, alpha = 1) {
+  let sprite = poolBalls.get(b.id);
+  if (!sprite) {
+    sprite = bakeSprite(96, 96, () => {
+      g.scale(3, 3);
+      const col = b.id ? BCOL[b.id > 8 ? b.id - 8 : b.id] : null;
+      const base = !b.id || b.id > 8 ? '#f0ecd8' : css(col);
+      poolArtBall(g, 14, 14, BIL.R, base, null);
+      g.save();
+      g.translate(14, 14);
+      g.beginPath(); g.arc(0, 0, BIL.R, 0, 7); g.clip();
+      if (b.id > 8) {
+        g.fillStyle = css(col); g.fillRect(-10, -5, 20, 10);
+        g.fillStyle = '#fff3'; g.fillRect(-10, -4.5, 20, 1);
+      }
+      if (b.id) {
+        disc(0, .6, 4.7, [247, 241, 218]);
+        text(String(b.id), 0, .6, { size: 7.7, bold: true, color: [23, 24, 21] });
+      }
+      g.restore();
+    });
+    poolBalls.set(b.id, sprite);
+  }
+  g.globalAlpha = alpha;
+  g.drawImage(sprite, b.x - 14, b.y - 14, 32, 32);
+  g.globalAlpha = 1;
 }
 function bilTable() {
   const { TW, TH, POCKETS } = BIL;
-  let gr = g.createLinearGradient(0, -40, 0, TH + 40); gr.addColorStop(0, '#6b3f1e'); gr.addColorStop(.5, '#4a2810'); gr.addColorStop(1, '#2f1809');
-  g.beginPath(); g.roundRect(-42, -42, TW + 84, TH + 84, 26); g.fillStyle = gr; g.fill(); g.lineWidth = 2; g.strokeStyle = 'rgba(255,220,170,.25)'; g.stroke();
-  g.fillStyle = 'rgba(255,235,200,.7)';
-  const dia = (x, y) => { g.save(); g.translate(x, y); g.rotate(.785); g.fillRect(-2.5, -2.5, 5, 5); g.restore(); };
-  for (let i = 1; i < 8; i++) if (i !== 4) { dia(TW * i / 8, -27); dia(TW * i / 8, TH + 27); }
-  for (let i = 1; i < 4; i++) if (i !== 2) { dia(-27, TH * i / 4); dia(TW + 27, TH * i / 4); }
-  g.beginPath(); g.roundRect(-15, -15, TW + 30, TH + 30, 10); g.fillStyle = '#0a5030'; g.fill();
-  gr = g.createRadialGradient(TW / 2, TH / 2, 40, TW / 2, TH / 2, TW * .62); gr.addColorStop(0, '#1fa860'); gr.addColorStop(1, '#0d7440');
-  g.fillStyle = gr; g.fillRect(0, 0, TW, TH);
-  g.strokeStyle = 'rgba(255,255,255,.12)'; g.lineWidth = 1; g.beginPath(); g.moveTo(TW * .25, 0); g.lineTo(TW * .25, TH); g.stroke();
-  disc(TW * .25, TH / 2, 2.5, [255, 255, 255]); disc(TW * .72, TH / 2, 2.5, [255, 255, 255]);
-  for (const [px, py, pr] of POCKETS) { disc(px, py, pr + 2, [40, 24, 12]); disc(px, py, pr, [4, 6, 10]); }
-}
-function bilCue(c, ang, pull) {
-  const gap = BIL.R + 4 + pull, L = 310; g.save(); g.translate(c.x, c.y); g.rotate(ang + Math.PI);
-  const gr = g.createLinearGradient(gap, 0, gap + L, 0); gr.addColorStop(0, '#f1d9a8'); gr.addColorStop(.7, '#c58a4a'); gr.addColorStop(1, '#3a2312');
-  g.beginPath(); g.moveTo(gap + 6, -1.9); g.lineTo(gap + L, -4.4); g.lineTo(gap + L, 4.4); g.lineTo(gap + 6, 1.9); g.closePath(); g.fillStyle = gr; g.fill();
-  g.fillStyle = '#5aa8ff'; g.fillRect(gap, -1.9, 6, 3.8); g.restore();
-}
-async function bilMenu() {
-  const cards = [['Компьютер', 'Лёгкий', 0], ['Компьютер', 'Средний', 1], ['Компьютер', 'Сложный', 2], ['2 игрока', 'Один экран', null]];
-  const rc = i => [W / 2 - 430 + i * 220, 190, 200, 190], ACC = [96, 214, 150];
-  for (;;) {
-    const { keys, clicks } = pump();
-    for (const e of keys) { if (is(e, 'Escape')) return null; for (let i = 0; i < 4; i++) if (is(e, 'Digit' + (i + 1), 'Numpad' + (i + 1))) return { ai: cards[i][2] }; }
-    for (const c of clicks) cards.forEach((cd, i) => { if (inRect(c, rc(i))) cards.go = { ai: cd[2] }; });
-    if (cards.go) { const r = cards.go; cards.go = null; return r; }
-    backdrop(now(), [20, 80, 60], [14, 40, 90]);
-    text('БИЛЬЯРД', W / 2, 80, { size: 40, bold: true, color: ACC }); text('Американский пул «8-ball»: выбери соперника', W / 2, 135, { size: 22, bold: true });
-    cards.forEach((cd, i) => {
-      const r = rc(i), hov = inRect(mouse, r), y = r[1] - (hov ? 4 : 0);
-      panel(r[0], y, r[2], r[3], { fill: `rgba(255,255,255,${hov ? .09 : .05})`, stroke: css(ACC, hov ? .85 : .3), r: 24, lw: 2 });
-      text(String(i + 1), r[0] + 100, y + 55, { size: 64, bold: true, color: i < 3 ? PC[1] : PC[0] });
-      text(cd[0], r[0] + 100, y + 120, { size: 24, bold: true }); text(cd[1], r[0] + 100, y + 152, { size: 18, color: MUTED });
-    });
-    text('Забей все свои шары, затем чёрную «8». Фол — соперник ставит биток куда угодно.', W / 2, 450, { size: 18, color: MUTED });
-    hints([['1-4', 'выбрать'], ['ESC', 'назад']]); await present();
+  const wood = g.createLinearGradient(0, -43, 0, TH + 43);
+  wood.addColorStop(0, '#a4764b'); wood.addColorStop(.10, '#613c25');
+  wood.addColorStop(.9, '#4f2c1a'); wood.addColorStop(1, '#25160f');
+  panel(-43, -43, TW + 86, TH + 86, { fill: '#150e0b', stroke: '#120f0a', r: 36, lw: 5 });
+  panel(-39, -39, TW + 78, TH + 78, { fill: wood, stroke: '#b3825158', r: 31, lw: 2 });
+  g.save();
+  g.beginPath(); g.roundRect(-38, -38, TW + 76, TH + 76, 31); g.clip();
+  for (let i = 0; i < 36; i++) {
+    g.beginPath(); g.moveTo(-44, -37 + i * 1.1); g.bezierCurveTo(206, -49 + i * 1.5, 565, -26 + i, TW + 44, -33 + i);
+    g.strokeStyle = i % 3 ? '#dba36913' : '#1a0e0845'; g.lineWidth = 1; g.stroke();
   }
+  for (let i = 0; i < 30; i++) {
+    g.beginPath(); g.moveTo(-44, TH + 6 + i); g.bezierCurveTo(180, TH + 4 + i, 570, TH + 19 + i, TW + 44, TH + 4 + i);
+    g.strokeStyle = i % 3 ? '#dba36918' : '#1a0e084f'; g.stroke();
+  }
+  g.restore();
+
+  const felt = g.createRadialGradient(TW * .49, TH * .4, 26, TW * .49, TH * .4, TW * .62);
+  felt.addColorStop(0, '#357a58'); felt.addColorStop(.7, '#215d44'); felt.addColorStop(1, '#183d32');
+  panel(-16, -16, TW + 32, TH + 32, { fill: '#173c2c', stroke: '#24170e', r: 18, lw: 3 });
+  g.fillStyle = felt; g.fillRect(0, 0, TW, TH);
+  let seed = 59;
+  for (let i = 0; i < 11500; i++) {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    g.fillStyle = i % 2 ? '#0b29181d' : '#dbebbc12';
+    g.fillRect(seed % TW, (seed >>> 12) % TH, 1 + i % 2, 1);
+  }
+  function cushion(x, y, length, angle) {
+    g.save();
+    g.translate(x, y); g.rotate(angle);
+    const rubber = g.createLinearGradient(0, -13, 0, 8);
+    rubber.addColorStop(0, '#34654b'); rubber.addColorStop(.66, '#214333'); rubber.addColorStop(1, '#10312690');
+    g.beginPath();
+    g.moveTo(-10, -15); g.lineTo(length + 10, -15); g.lineTo(length, 0); g.lineTo(0, 0); g.closePath();
+    g.fillStyle = rubber; g.fill();
+    g.strokeStyle = '#102d24'; g.lineWidth = 1.5; g.stroke();
+    g.fillStyle = '#102e2448'; g.fillRect(0, 1, length, 4);
+    g.restore();
+  }
+  for (const [from, to] of BIL.LONG_RAILS) {
+    cushion(from, 0, to - from, 0); cushion(to, TH, to - from, Math.PI);
+  }
+  const [near, far] = BIL.SHORT_RAIL;
+  cushion(0, far, far - near, -Math.PI / 2);
+  cushion(TW, near, far - near, Math.PI / 2);
+
+  for (const [x, y, r] of POCKETS) {
+    const leather = g.createRadialGradient(x, y + 6, 3, x, y, r + 4);
+    leather.addColorStop(0, '#080d0a'); leather.addColorStop(.7, '#14110e'); leather.addColorStop(1, '#5d4231');
+    g.beginPath(); g.arc(x, y, r + 3, 0, 7); g.fillStyle = leather; g.fill();
+    g.strokeStyle = '#15150f'; g.lineWidth = 1.5; g.stroke();
+  }
+  const diamond = (x, y) => {
+    g.save(); g.translate(x, y); g.rotate(Math.PI / 4);
+    g.fillStyle = '#dbc6a0'; g.fillRect(-2.2, -2.2, 4.4, 4.4); g.restore();
+  };
+  for (let i = 1; i < 8; i++) if (i !== 4) {
+    diamond(TW * i / 8, -27); diamond(TW * i / 8, TH + 27);
+  }
+  for (let i = 1; i < 4; i++) {
+    diamond(-27, TH * i / 4); diamond(TW + 27, TH * i / 4);
+  }
+  disc(TW * .25, TH / 2, 2, [148, 180, 138]);
+  disc(TW * .72, TH / 2, 2, [148, 180, 138]);
+}
+function poolCuePose(balls, cue, angle, pull, reachPull = pull) {
+  const { R } = BIL, length = 310;
+  const dx = -Math.cos(angle), dy = -Math.sin(angle);
+  const clearance = R + 5.2;
+  let slope = 0;
+  for (const ball of balls) {
+    if (!ball.in || ball.id === 0) continue;
+    const x = ball.x - cue.x, y = ball.y - cue.y;
+    const along = x * dx + y * dy, across = x * dy - y * dx;
+    if (along <= 0 || along > R + 4 + reachPull + length + clearance || Math.abs(across) >= clearance) continue;
+    const rise = Math.sqrt(clearance ** 2 - across ** 2);
+    // Tangent to the clearance circle in the vertical plane of the cue.
+    slope = Math.max(slope, rise / Math.sqrt(Math.max(1, along ** 2 - rise ** 2)));
+  }
+  const projection = Math.hypot(1, slope);
+  const tip = (R + 4 + pull) / projection;
+  return { dx, dy, slope, tip, length: length / projection };
 }
 
-async function billiardsMatch(mode) {
+function classicPoolView() {
+  const { TW, TH } = BIL;
+  const ox = (W - TW) / 2, oy = 322 - TH / 2;
+  let revision = -1;
+  return {
+    point: (x, y) => [ox + x, oy + y],
+    unproject: (x, y) => [x - ox, y - oy],
+    draw(balls, cue, angle, pull, placing, reachPull = pull) {
+      if (revision !== canvasRevision) {
+        revision = canvasRevision;
+        paintStageLayer(() => {
+          g.translate(ox, oy);
+          bilTable();
+        });
+      }
+      g.save();
+      g.translate(ox, oy);
+      if (placing !== null) glow(cue.x, cue.y, 26, placing ? LIME : RED);
+      for (const ball of balls) if (ball.in) bilBall(ball);
+      if (angle !== null) bilCue(cue, angle, poolCuePose(balls, cue, angle, pull, reachPull));
+      g.restore();
+    }
+  };
+}
+function bilCue(cue, angle, { tip, length, slope }) {
+  const end = tip + length;
+  g.save();
+  g.translate(cue.x, cue.y);
+  g.rotate(angle + Math.PI);
+  const shaft = (tipShift, endShift, width) => {
+    g.beginPath();
+    g.moveTo(tip, tipShift - width);
+    g.lineTo(end, endShift - 4.7);
+    g.lineTo(end, endShift + 4.7);
+    g.lineTo(tip, tipShift + width);
+    g.closePath();
+    g.fill();
+  };
+  g.fillStyle = '#06181066';
+  shaft(2 + tip * slope * .12, 2 + end * slope * .12, 2.4);
+  const wood = g.createLinearGradient(tip, 0, end, 0);
+  wood.addColorStop(0, '#f1d9a8');
+  wood.addColorStop(.7, '#c58a4a');
+  wood.addColorStop(1, '#3a2312');
+  g.fillStyle = wood;
+  shaft(0, 0, 2);
+  g.fillStyle = '#5aa8ff';
+  g.fillRect(tip, -2, 6, 4);
+  g.restore();
+}
+async function billiardsMatch(ai, createView) {
   FX.reset();
-  const B = BIL, { TW, TH, R } = B, ai = mode.ai, names = [PN[0], ai !== null ? 'Компьютер' : PN[1]], cols = [PC[0], PC[1]];
+  const B = BIL, { TW, TH, R } = B, names = [ai ? 'Ты' : 'Игрок 1', ai ? 'Робот' : 'Игрок 2'], cols = [PC[0], PC[1]];
   const GN = { solid: 'Сплошные', stripe: 'Полосатые' };
   let balls = B.rack(), groups = [null, null], turn = 0, state = 'aim', isBreak = true, inHand = false, ev = null;
-  let ang = 0, pw = 0, charging = false, charge0 = 0, needRel = false, lastM = [-9, -9], msg = ['', 0], aiS = null, rollF = 0, potsSeen = 0, over = null;
-  const cue = () => balls[0], org = () => [W / 2 - TW / 2, 322 - TH / 2], clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const view = createView();
+  const ballsById = [...balls].sort((a, b) => a.id - b.id);
+  const stepTime = FRAME_MS / B.SUB;
+  const rendered = balls.map(b => ({ ...b }));
+  const previous = balls.map(b => ({ x: b.x, y: b.y }));
+  const powerGradient = g.createLinearGradient(W / 2 - 150, 0, W / 2 + 150, 0);
+  powerGradient.addColorStop(0, '#9de4ad');
+  powerGradient.addColorStop(.7, '#dbeb89');
+  powerGradient.addColorStop(1, '#ff9976');
+  let tickAt = 0, elapsed = 0, lastDisplay = now();
+  let calledPocket = null, stroke = null;
+  let aimX = mouse.x, aimY = mouse.y, redrawCamera = false;
+  let ang = 0, pw = 0, charging = false, charge0 = 0, needRel = false, msg = ['', 0], aiS = null, rollF = 0, potsSeen = 0, over = null;
+  const cue = () => balls[0], clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const normA = a => { while (a > Math.PI) a -= 6.283; while (a < -Math.PI) a += 6.283; return a; };
 
   function beginTurn() {
-    needRel = mouse.down; charging = false; pw = 0;
+    needRel = mouse.down || held.has('Space'); charging = false; pw = 0; calledPocket = null;
     const live = balls.filter(b => b.in && b.id), c = cue();
     ang = live.length ? Math.atan2(live.reduce((s, b) => s + b.y, 0) / live.length - c.y, live.reduce((s, b) => s + b.x, 0) / live.length - c.x) : 0;
-    if (turn === 1 && ai !== null) { state = 'ai'; aiS = { phase: 'think', t: now() + 900 }; }
-    else state = inHand ? 'place' : 'aim';
+    if (view.onTurn) view.onTurn(c, ang);
+    if (turn === 1 && ai) { state = 'ai'; aiS = { phase: 'think', t: now() + 900 }; }
+    else if (inHand) state = 'place';
+    else if (onEight()) choosePocket();
+    else state = 'aim';
+  }
+  const onEight = () => !isBreak && B.ownLeft(balls, groups[turn]) === 0;
+  function choosePocket() {
+    state = 'pocket';
+    view.selectingPocket?.(true);
+    charging = false;
+    pw = 0;
+  }
+  function selectPocket(pocket) {
+    calledPocket = pocket;
+    view.selectingPocket?.(false);
+    state = 'aim';
+    needRel = true;
+  }
+  function startStroke(a, v, t) {
+    stroke = { angle: a, speed: v, pull: pw * 70, time: t };
+    ang = a;
+    state = 'stroke';
   }
   function shoot(a, v) {
-    const c = cue(); c.vx = Math.cos(a) * v; c.vy = Math.sin(a) * v;
-    ev = B.newEv(B.ownLeft(balls, groups[turn]), isBreak); state = 'roll'; pw = 0; rollF = 0; potsSeen = 0;
+    const c = cue(); c.vx = Math.cos(a) * v; c.vy = Math.sin(a) * v; c.slip = 1;
+    tickAt = now(); elapsed = 0;
+    balls.forEach((b, i) => { previous[i].x = b.x; previous[i].y = b.y; });
+    ev = B.newEv(B.ownLeft(balls, groups[turn]), isBreak, calledPocket); state = 'roll'; pw = 0; rollF = 0; potsSeen = 0;
+    view.followShot?.();
     tone(260, 70, .25, 'triangle', -600);
   }
   function settle(t) {
@@ -262,111 +468,202 @@ async function billiardsMatch(mode) {
     else if (r.assigned) msg = [`${names[turn]}: ${GN[r.assigned]}`, t + 3000];
     else if (r.respot8) msg = ['«8» возвращена на стол', t + 2500];
     if (!r.keep) turn = 1 - turn;
-    const c = cue(); if (!c.in) { c.in = true; c.x = TW * .25; c.y = TH / 2; c.vx = c.vy = 0; }
+    const c = cue();
+    if (!c.in) {
+      const [x, y] = B.findFree(balls, TW * .25, TH / 2);
+      Object.assign(c, { in: true, x, y, vx: 0, vy: 0 });
+    }
     beginTurn();
   }
   function draw(t) {
-    const [ox, oy] = org();
-    backdrop(t, [16, 70, 60], [14, 34, 80]);
+    backdrop();
     // шапка: два игрока
     [0, 1].forEach(i => {
       const x = i ? W / 2 + 120 : W / 2 - 420, act = turn === i && state !== 'over', grp = groups[i];
-      panel(x, 16, 300, 62, { fill: act ? 'rgba(255,255,255,.1)' : 'rgba(255,255,255,.04)', stroke: css(cols[i], act ? .9 : .25), r: 16, lw: act ? 2 : 1 });
-      if (act) glow(x + 150, 47, 150, dark(cols[i], .22));
+      panel(x, 16, 300, 62, { fill: act ? '#253627' : '#191f1b', stroke: act ? css(LIME, .75) : '#344039', r: 16, lw: act ? 2 : 1 });
       disc(x + 20, 34, 7, cols[i]); text(names[i], x + 36, 34, { align: 'left', bold: true, size: 19 });
       text(grp ? GN[grp] : 'стол открыт', x + 288, 34, { align: 'right', size: 15, color: MUTED });
       for (let k = 0; k < 7 && grp; k++) {
-        const id = grp === 'solid' ? k + 1 : k + 9, inPlay = balls.find(b => b.id === id).in;
+        const id = grp === 'solid' ? k + 1 : k + 9, inPlay = ballsById[id].in;
         bilBall({ id, x: x + 28 + k * 36, y: 62 }, inPlay ? 1 : .22);
       }
     });
-    text('8-BALL', W / 2, 47, { size: 24, bold: true, color: [150, 240, 190] });
-    g.save(); g.translate(ox, oy);
-    bilTable();
+    text('8-BALL', W / 2, 47, { size: 23, bold: true, color: LIME });
     const c = cue();
-    if (state === 'place') { // шар в руке
-      const ok = B.freeAt(balls, c.x, c.y); glow(c.x, c.y, 26, ok ? [60, 255, 150] : [255, 70, 70]);
+    const aiming = (state === 'aim' || state === 'stroke' || (state === 'ai' && aiS.phase !== 'think')) && c.in;
+    const blend = state === 'roll' ? elapsed / stepTime : 1;
+    for (let i = 0; i < balls.length; i++) {
+      const ball = balls[i], prior = previous[i], visual = rendered[i];
+      visual.x = prior.x + (ball.x - prior.x) * blend;
+      visual.y = prior.y + (ball.y - prior.y) * blend;
+      visual.in = ball.in;
     }
-    for (const b of balls) if (b.in && b.id) bilBall(b);
-    if (c.in) bilBall(c);
-    if ((state === 'aim' || (state === 'ai' && aiS.phase !== 'think')) && c.in) {
-      const r = B.ray(balls, c.x, c.y, ang), dx = Math.cos(ang), dy = Math.sin(ang);
-      g.save(); g.setLineDash([6, 6]); g.lineWidth = 1.6; g.strokeStyle = 'rgba(255,255,255,.6)';
-      g.beginPath(); g.moveTo(c.x + dx * R, c.y + dy * R); g.lineTo(r.x, r.y); g.stroke(); g.setLineDash([]);
-      g.beginPath(); g.arc(r.x, r.y, R, 0, 6.283); g.stroke();
-      if (r.ball) {
-        let nx = r.ball.x - r.x, ny = r.ball.y - r.y; const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
-        g.strokeStyle = 'rgba(255,235,140,.75)'; g.beginPath(); g.moveTo(r.ball.x, r.ball.y); g.lineTo(r.ball.x + nx * 70, r.ball.y + ny * 70); g.stroke();
-        const dot = dx * nx + dy * ny, tx = dx - dot * nx, ty = dy - dot * ny;
-        g.strokeStyle = 'rgba(255,255,255,.4)'; g.beginPath(); g.moveTo(r.x, r.y); g.lineTo(r.x + tx * 34, r.y + ty * 34); g.stroke();
-      }
-      g.restore(); bilCue(c, ang, pw * 70);
+    const pull = state === 'stroke' ? stroke.pull + (-4 - stroke.pull) * ease((t - stroke.time) / 110) : pw * 70;
+    view.draw(rendered, rendered[0], aiming ? ang : null, pull, state === 'place' ? B.freeAt(balls, c.x, c.y) : null,
+      state === 'stroke' ? stroke.pull : pull);
+    for (const [i, [x, y, radius]] of B.POCKETS.entries()) {
+      if (state !== 'pocket' && calledPocket !== i) continue;
+      const [sx, sy, k = 1] = view.point(x, y, 10);
+      if (k > 5 || sx < 0 || sy < 0 || sx > W || sy > H) continue;
+      disc(sx, sy, Math.max(12, radius * k), i === calledPocket ? LIME : GOLD);
+      text(String(i + 1), sx, sy, { size: 15, bold: true, color: [20, 28, 10] });
     }
-    if (state === 'roll' || state === 'over') { /* кий убран */ }
-    g.restore();
     if (t < msg[1]) pill(msg[0], 112, GOLD);
     // шкала силы
     const bx = W / 2 - 150, by = 566;
     panel(bx, by, 300, 14, { fill: 'rgba(255,255,255,.07)', stroke: 'rgba(255,255,255,.2)', r: 7 });
-    if (pw > 0) { const gr = g.createLinearGradient(bx, 0, bx + 300, 0); gr.addColorStop(0, '#3ddc84'); gr.addColorStop(.6, '#ffd054'); gr.addColorStop(1, '#ff606e'); g.beginPath(); g.roundRect(bx + 1, by + 1, 298 * pw, 12, 6); g.fillStyle = gr; g.fill(); }
+    if (pw > 0) {
+      g.beginPath();
+      g.roundRect(bx + 1, by + 1, 298 * pw, 12, 6);
+      g.fillStyle = powerGradient;
+      g.fill();
+    }
     text('СИЛА', bx - 30, by + 8, { size: 13, bold: true, color: MUTED });
     if (state === 'place') hints([['Мышь', 'поставить биток'], ['Клик', 'подтвердить'], ['ESC', 'меню']]);
-    else if (state === 'aim') hints([['Мышь / A D', 'прицел'], ['Держать ЛКМ / Пробел', 'сила'], ['Отпустить', 'удар'], ['ESC', 'меню']]);
-    else if (state === 'ai') text('Компьютер думает…', W / 2, H - 23, { size: 17, color: MUTED });
+    else if (state === 'pocket') hints([['Клик / 1–6', 'выбрать лузу для восьмёрки'], ['ESC', 'меню']]);
+    else if (state === 'aim') {
+      const keys = [[view.relativeAim?.() ? 'Мышь ↔ / A D' : 'Мышь / A D', 'прицел'], ['ЛКМ / Пробел', 'держать и отпустить']];
+      if (onEight()) keys.push(['P', 'сменить лузу ' + (calledPocket + 1)]);
+      keys.push(['ESC', 'меню']);
+      hints(keys);
+    }
+    else if (state === 'ai') text('Робот готовит удар…', W / 2, H - 23, { size: 17, color: MUTED });
     else hints([['ESC', 'меню']]);
   }
 
   turn = 0; beginTurn();
-  if (!await countdown(draw)) return 'menu';
+  if (!await countdown(draw, 1)) return 'menu';
+  aimX = mouse.x; aimY = mouse.y; lastDisplay = now();
+  let painted;
   for (;;) {
-    const t = now(), { keys, clicks } = pump(); let confirm = false;
-    for (const e of keys) { if (is(e, 'Escape')) return 'menu'; if (is(e, 'Enter', 'NumpadEnter', 'Space')) confirm = true; }
-    const [ox, oy] = org(), mx = mouse.x - ox, my = mouse.y - oy, c = cue(), moved = mouse.x !== lastM[0] || mouse.y !== lastM[1];
-    if (moved) lastM = [mouse.x, mouse.y];
+    const t = now(), { keys, clicks } = pump();
+    let confirm = false, picked = null;
+    const frameScale = Math.min(2, (t - lastDisplay) / FRAME_MS);
+    lastDisplay = t;
+    for (const e of keys) {
+      if (is(e, 'Escape')) return 'menu';
+      if (is(e, 'Enter', 'NumpadEnter', 'Space')) confirm = true;
+      if (is(e, 'KeyV') && state !== 'pocket' && view.rotate) { view.rotate(); redrawCamera = true; }
+      if (is(e, 'KeyP') && state === 'aim' && !charging && onEight()) choosePocket();
+      if (state === 'pocket') {
+        const pocket = /^(?:Digit|Numpad)([1-6])$/.exec(e.code);
+        if (pocket) picked = Number(pocket[1]) - 1;
+      }
+    }
+    const moved = mouse.x !== aimX || mouse.y !== aimY;
+    const moveX = mouse.x - (aimX < 0 ? W / 2 : aimX);
+    if (moved) { aimX = mouse.x; aimY = mouse.y; }
+    let aimingInput = false;
+    const c = cue();
     if (state === 'aim') {
-      if (moved && !charging && mouse.x >= 0 && Math.hypot(mx - c.x, my - c.y) > 6) ang = Math.atan2(my - c.y, mx - c.x);
       if (!charging) {
-        const sp = (held.has('ShiftLeft') || held.has('ShiftRight')) ? .0025 : .014;
-        if (held.has('KeyA') || held.has('ArrowLeft')) ang -= sp; if (held.has('KeyD') || held.has('ArrowRight')) ang += sp;
+        const previousAngle = ang;
+        if (moved && !redrawCamera && mouse.x >= 0) {
+          if (view.relativeAim?.()) {
+            // In the following camera the cursor moves relative to the cue, independently of camera rotation.
+            ang += moveX * .0045;
+          } else {
+            const [mx, my] = view.unproject(aimX, aimY);
+            if (Math.hypot(mx - c.x, my - c.y) > 6) ang = Math.atan2(my - c.y, mx - c.x);
+          }
+        }
+        const sp = frameScale * ((held.has('ShiftLeft') || held.has('ShiftRight')) ? .0025 : .014);
+        if (held.has('KeyA') || held.has('ArrowLeft')) ang -= sp;
+        if (held.has('KeyD') || held.has('ArrowRight')) ang += sp;
+        aimingInput = ang !== previousAngle;
       }
       const press = (mouse.down && mouse.x >= 0) || held.has('Space');
       if (needRel) { if (!press) needRel = false; }
       else if (!charging && press) { charging = true; charge0 = t; }
-      if (charging) { pw = Math.min(1, (t - charge0) / 1200); if (!press) { charging = false; if (pw > .04) shoot(ang, B.speed(pw)); else pw = 0; } }
+      if (charging) { pw = Math.min(1, (t - charge0) / 1200); if (!press) { charging = false; if (pw > .04) startStroke(ang, B.speed(pw), t); else pw = 0; } }
     } else if (state === 'place') {
-      if (moved && mouse.x >= 0) { c.x = clamp(mx, R, TW - R); c.y = clamp(my, R, TH - R); }
-      const sp = (held.has('ShiftLeft') || held.has('ShiftRight')) ? 1 : 3.5;
+      if (moved && mouse.x >= 0) {
+        const [mx, my] = view.unproject(aimX, aimY);
+        c.x = clamp(mx, R, TW - R);
+        c.y = clamp(my, R, TH - R);
+      }
+      const sp = frameScale * ((held.has('ShiftLeft') || held.has('ShiftRight')) ? 1 : 3.5);
       if (held.has('KeyA') || held.has('ArrowLeft')) c.x -= sp; if (held.has('KeyD') || held.has('ArrowRight')) c.x += sp;
       if (held.has('KeyW') || held.has('ArrowUp')) c.y -= sp; if (held.has('KeyS') || held.has('ArrowDown')) c.y += sp;
       c.x = clamp(c.x, R, TW - R); c.y = clamp(c.y, R, TH - R);
-      if ((clicks.length || confirm) && B.freeAt(balls, c.x, c.y)) { inHand = false; state = 'aim'; needRel = true; sfx('beep'); }
+      if ((clicks.length || confirm) && B.freeAt(balls, c.x, c.y)) {
+        inHand = false;
+        needRel = true;
+        if (onEight()) choosePocket();
+        else state = 'aim';
+        sfx('beep');
+      }
+    } else if (state === 'pocket') {
+      if (picked === null && clicks.length) {
+        const click = clicks.at(-1);
+        const index = B.POCKETS.findIndex(([x, y, radius]) => {
+          const [sx, sy, k = 1] = view.point(x, y, 10);
+          return Math.hypot(click.x - sx, click.y - sy) <= Math.max(18, (radius + 7) * k);
+        });
+        if (index >= 0) picked = index;
+      }
+      if (picked !== null) selectPocket(picked);
     } else if (state === 'ai') {
       if (aiS.phase === 'think' && t > aiS.t) {
         if (inHand) { const p = B.aiPlace(balls, groups, turn); c.x = p.x; c.y = p.y; inHand = false; }
-        aiS.plan = B.aiPlan(balls, groups, turn, ai, isBreak); aiS.phase = 'aim'; aiS.t = t; aiS.a0 = ang; aiS.d = normA(aiS.plan.ang - ang);
+        aiS.plan = B.aiPlan(balls, groups, turn, isBreak);
+        if (onEight()) calledPocket = aiS.plan.pocket;
+        aiS.phase = 'aim'; aiS.t = t; aiS.a0 = ang; aiS.d = normA(aiS.plan.ang - ang);
       } else if (aiS.phase === 'aim') {
         const k = Math.min(1, (t - aiS.t) / 700); ang = aiS.a0 + aiS.d * ease(k); if (k >= 1) { aiS.phase = 'pull'; aiS.t = t; }
       } else if (aiS.phase === 'pull') {
-        const k = Math.min(1, (t - aiS.t) / 500); pw = B.pwOf(aiS.plan.v) * k; if (k >= 1) shoot(aiS.plan.ang, aiS.plan.v);
+        const k = Math.min(1, (t - aiS.t) / 500); pw = B.pwOf(aiS.plan.v) * k; if (k >= 1) startStroke(aiS.plan.ang, aiS.plan.v, t);
       }
+    } else if (state === 'stroke') {
+      if (t - stroke.time >= 115) shoot(stroke.angle, stroke.speed);
     } else if (state === 'roll') {
-      B.frame(balls, ev); rollF++;
+      const gap = t - tickAt;
+      if (gap < 150) elapsed += Math.min(50, gap);
+      tickAt = t;
+      while (elapsed >= stepTime && B.moving(balls)) {
+        for (let i = 0; i < balls.length; i++) {
+          previous[i].x = balls[i].x;
+          previous[i].y = balls[i].y;
+        }
+        B.step(balls, 1 / B.SUB, ev);
+        elapsed -= stepTime;
+        rollF++;
+      }
       if (ev.maxHit > .4) { tone(300 + ev.maxHit * 25, 45, Math.min(.3, ev.maxHit / 30), 'sine'); } if (ev.maxRail > .5) tone(130, 40, Math.min(.25, ev.maxRail / 40), 'square');
       ev.maxHit = 0; ev.maxRail = 0;
-      for (; potsSeen < ev.pots.length; potsSeen++) { const [px, py, id] = ev.pots[potsSeen]; burst(px + ox, py + oy, id ? BCOL[id > 8 ? id - 8 : id] : WHITE, 14, 3, 30, 3); sfx('coin'); }
-      if (!B.moving(balls) || rollF > 2400) { for (const b of balls) b.vx = b.vy = 0; settle(t); }
+      for (; potsSeen < ev.pots.length; potsSeen++) { const [px, py, id] = ev.pots[potsSeen]; const [x, y] = view.point(px, py); burst(x, y, id ? BCOL[id > 8 ? id - 8 : id] : WHITE, 14, 3, 30, 3); sfx('coin'); }
+      if (!B.moving(balls) || rollF > 2400 * B.SUB) { for (const b of balls) b.vx = b.vy = 0; settle(t); }
     }
     if (state === 'over') {
       await finishAnim(draw, 40);
-      const w = over.winner, human = ai === null || w === 0;
-      return endScreen(ai === null ? 'Победа!' : (human ? 'Победа!' : 'Поражение'), [ai === null ? names[w] + ' выиграл' : (human ? 'Ты выиграл!' : 'Выиграл компьютер'), over.msg], human ? cols[w] : RED);
+      const w = over.winner, human = !ai || w === 0;
+      return endScreen(!ai ? 'Победа!' : (human ? 'Победа!' : 'Поражение'), [!ai ? names[w] + ' выиграл' : (human ? 'Ты выиграл!' : 'Выиграл робот'), over.msg], human ? cols[w] : RED);
     }
-    draw(t); updateFx(); drawFx(); await present();
+    const cameraMoving = view.update?.(c, ang, state, frameScale, aimingInput);
+    const stamp = [canvasRevision, state, turn, ang, pw, c.x, c.y, calledPocket, t < msg[1] ? msg[0] : ''].join('|');
+    const animate = state === 'roll' || state === 'stroke' || FX.p.length > 0 || cameraMoving;
+    if (animate || redrawCamera || painted !== stamp) {
+      draw(t);
+      updateFx(frameScale);
+      drawFx();
+    }
+    redrawCamera = false;
+    painted = animate ? undefined : stamp;
+    await displayFrame();
+  }
+}
+async function playPool(title, createView, camera = false) {
+  const ai = await chooseOpponent(title, 'Американский пул. Забей шары своей группы, а затем чёрную восьмёрку.', camera ? 'pool-3d' : 'pool');
+  if (ai === null) return false;
+  const control = document.querySelector('#pool-camera');
+  if (camera) control.hidden = false;
+  try {
+    while (await billiardsMatch(ai, createView) === 'again') { /* Партия с тем же соперником. */ }
+    return true;
+  } finally {
+    if (camera) control.hidden = true;
   }
 }
 async function billiards() {
-  for (;;) {
-    const mode = await bilMenu(); if (!mode) return;
-    while (await billiardsMatch(mode) === 'again');
-  }
+  return playPool('Бильярд', classicPoolView);
 }
