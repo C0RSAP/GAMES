@@ -360,6 +360,7 @@ async function checkers() {
     if (!allLegal.length) {
       draw();
       const whiteWon = turn === -1;
+      if (isAI && whiteWon) recordWin('checkers');
       const title = isAI ? (whiteWon ? 'Победа!' : 'Поражение') : 'Победа!';
       const msg = isAI ? (whiteWon ? 'Ты победил робота!' : 'Робот выиграл партию') : (whiteWon ? 'Победили белые!' : 'Победили чёрные!');
       return endScreen(title, [msg], (isAI && !whiteWon) ? RED : LIME);

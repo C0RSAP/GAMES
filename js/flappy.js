@@ -4,6 +4,7 @@ async function flappyMatch() {
   const birdX = 215, pipeWidth = 70;
   let y = H / 2, previousY = y, velocity = 0, score = 0, ticks = 0, lost = false, jumping = false;
   const pipes = [];
+  const bestBefore = getGameStats('flappy')?.best || 0;
 
   function update() {
     if (lost) return;
@@ -58,19 +59,21 @@ async function flappyMatch() {
       g.restore();
     }
     text(String(score), W / 2, 80, { size: 64, bold: true, shadow: true });
+    if (bestBefore > 0) text(`Рекорд: ${Math.max(bestBefore, score)}`, W - 24, 30, { size: 15, color: MUTED, align: 'right' });
   }
   if (!await countdown(() => draw())) return 'menu';
   const step = simulationClock();
   let prevFrame = now();
   for (;;) {
-    const t = now(), { keys } = pump();
+    const t = now(), { keys, clicks } = pump();
     if (keys.some(e => is(e, 'Escape'))) return 'menu';
-    if (keys.some(e => is(e, 'Space', 'ArrowUp', 'KeyW', 'Enter', 'NumpadEnter'))) jumping = true;
+    if (clicks.length || keys.some(e => is(e, 'Space', 'ArrowUp', 'KeyW', 'Enter', 'NumpadEnter'))) jumping = true;
     draw(step(t, update));
     drawFx();
     if (lost) {
       await finishAnim(() => draw(), 30);
-      return endScreen('Упал!', [`Счёт: ${score}`], GOLD);
+      const record = recordBestScore('flappy', score);
+      return endScreen('Упал!', [`Счёт: ${score}`], GOLD, { record });
     }
     await presentLive((t - prevFrame) / FRAME_MS);
     prevFrame = t;

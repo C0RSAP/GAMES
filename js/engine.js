@@ -7,30 +7,60 @@ let sizeLocked = false;
 let renderQuality = 1;
 let canvasRevision = 0;
 let stageLayer;
+let activeGameId = null;
+let paused = false, pauseStartedAt = null, pausedTotalMs = 0, pauseResume = null, pauseOverlay = null;
 const playArea = document.querySelector('.play-area');
 const stage = document.querySelector('#play');
+const touchDeck = document.querySelector('#touch-deck');
+let touchMode = false;
+try {
+  touchMode = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+} catch (_) { }
+document.documentElement.classList.toggle('touch-ui', touchMode);
 
-async function runGame(entry) {
+function setTouchMode(next) {
+  if (touchMode === next) return;
+  touchMode = next;
+  document.documentElement.classList.toggle('touch-ui', touchMode);
+  updatePlayControls();
+  if (sizeLocked) fit();
+}
+addEventListener('touchstart', () => setTouchMode(true), { passive: true, once: true });
+
+async function runGame(entry, gameId = null) {
+  activeGameId = gameId;
+  if (gameId) recordGamePlay(gameId);
+  paused = false;
+  pauseStartedAt = null;
+  pausedTotalMs = 0;
+  pauseResume = null;
   pump();
   held.clear();
-  Object.assign(mouse, { x: -1, y: -1, down: false, up: false });
+  activePointers.clear();
+  Object.assign(mouse, { x: -1, y: -1, down: false, up: false, touch: false });
   applySize();
   FX.reset();
   sizeLocked = true;
   renderQuality = 1;
   lastPaint = nextPaint = undefined;
   slowFrames = sampleFrames = 0;
+  renderTouchDeck(gameId);
   fit();
+  updatePlayControls();
   cv.focus({ preventScroll: true });
   try {
     return await entry();
   } finally {
+    closePause(false);
+    activeGameId = null;
+    if (touchDeck) { touchDeck.hidden = true; touchDeck.innerHTML = ''; touchDeck.dataset.game = ''; }
     sizeLocked = false;
     FX.reset();
     cv.style.transform = '';
     stageLayer?.remove();
     stageLayer = undefined;
     held.clear();
+    activePointers.clear();
     pump();
   }
 }
@@ -62,6 +92,9 @@ function onViewportChange() {
 }
 addEventListener('resize', onViewportChange);
 document.addEventListener('fullscreenchange', onViewportChange);
+if (typeof ResizeObserver !== 'undefined' && playArea) {
+  new ResizeObserver(() => { if (sizeLocked) fit(); }).observe(playArea);
+}
 async function toggleFull() {
   try {
     if (document.fullscreenElement) await document.exitFullscreen();
@@ -81,14 +114,21 @@ const light = (c, d = 60) => c.map(v => Math.min(255, v + d));
 const ease = t => 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
 const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = a => a[Math.floor(Math.random() * a.length)];
-const now = () => performance.now();
+const now = () => (pauseStartedAt !== null ? pauseStartedAt : performance.now()) - pausedTotalMs;
 
 // ----- ввод -----
-const held = new Set(), keyQ = [], clickQ = [], mouse = { x: -1, y: -1, down: false, up: false };
+const held = new Set(), keyQ = [], clickQ = [], rclickQ = [], activePointers = new Map();
+const mouse = { x: -1, y: -1, down: false, up: false, touch: false };
 const pos = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height }; };
 addEventListener('keydown', e => {
   if (e.code === 'F11') { e.preventDefault(); toggleFull(); return; }
-  if (!sizeLocked || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const tag = document.activeElement?.tagName;
+    if (tag !== 'INPUT' && tag !== 'TEXTAREA' && activeGameId !== 'wordle' && activeGameId !== 'hangman') {
+      toggleSound();
+    }
+  }
+  if (!sizeLocked || paused || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.target.closest?.('button, a') && !is(e, 'Escape')) return;
   if (e.code.startsWith('Arrow') || e.code === 'Space' || e.code === 'Backspace') e.preventDefault();
   if (!e.repeat) { held.add(e.code); keyQ.push(e); }
@@ -96,20 +136,46 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => held.delete(e.code));
 addEventListener('blur', () => {
   held.clear();
+  activePointers.clear();
   mouse.down = false;
 });
+cv.addEventListener('contextmenu', e => { if (sizeLocked) e.preventDefault(); });
 cv.addEventListener('pointerdown', e => {
-  if (!e.isPrimary || e.button !== 0) return;
-  cv.setPointerCapture(e.pointerId);
+  const isTouchPtr = e.pointerType === 'touch';
+  if (isTouchPtr) setTouchMode(true);
+  else if (e.pointerType === 'mouse' && touchMode && !matchMedia('(pointer: coarse)').matches) setTouchMode(false);
   const p = pos(e);
-  Object.assign(mouse, p, { down: true });
-  clickQ.push(p);
+  if (e.button === 2) {
+    if (e.isPrimary) Object.assign(mouse, p, { touch: isTouchPtr });
+    rclickQ.push(p);
+    return;
+  }
+  if (e.button !== 0 && !isTouchPtr) return;
+  activePointers.set(e.pointerId, { x: p.x, y: p.y, type: e.pointerType });
+  try { cv.setPointerCapture(e.pointerId); } catch (_) { }
+  if (e.isPrimary) {
+    Object.assign(mouse, p, { down: true, touch: isTouchPtr });
+    clickQ.push(p);
+  }
 });
-cv.addEventListener('pointermove', e => { if (e.isPrimary) Object.assign(mouse, pos(e)); });
-cv.addEventListener('lostpointercapture', () => { mouse.down = false; mouse.up = true; });
-addEventListener('pointerup', e => { if (e.isPrimary && e.button === 0) { mouse.down = false; mouse.up = true; } });
-addEventListener('pointercancel', () => { mouse.down = false; mouse.up = true; });
-const pump = () => ({ keys: keyQ.splice(0), clicks: clickQ.splice(0) });
+cv.addEventListener('pointermove', e => {
+  const p = pos(e);
+  if (activePointers.has(e.pointerId)) {
+    activePointers.set(e.pointerId, { x: p.x, y: p.y, type: e.pointerType });
+  }
+  if (e.isPrimary) Object.assign(mouse, p, { touch: e.pointerType === 'touch' });
+});
+function releasePointer(e) {
+  activePointers.delete(e.pointerId);
+  if (e.isPrimary && (e.button === 0 || e.pointerType === 'touch' || e.type === 'lostpointercapture')) {
+    mouse.down = false;
+    mouse.up = true;
+  }
+}
+cv.addEventListener('lostpointercapture', releasePointer);
+addEventListener('pointerup', releasePointer);
+addEventListener('pointercancel', releasePointer);
+const pump = () => ({ keys: keyQ.splice(0), clicks: clickQ.splice(0), rclicks: rclickQ.splice(0) });
 const is = (e, ...codes) => codes.includes(e.code);
 const inRect = (p, r) => p.x >= r[0] && p.x <= r[0] + r[2] && p.y >= r[1] && p.y <= r[1] + r[3];
 const RU = { KeyQ: 'й', KeyW: 'ц', KeyE: 'у', KeyR: 'к', KeyT: 'е', KeyY: 'н', KeyU: 'г', KeyI: 'ш', KeyO: 'щ', KeyP: 'з', BracketLeft: 'х', BracketRight: 'ъ', KeyA: 'ф', KeyS: 'ы', KeyD: 'в', KeyF: 'а', KeyG: 'п', KeyH: 'р', KeyJ: 'о', KeyK: 'л', KeyL: 'д', Semicolon: 'ж', Quote: 'э', KeyZ: 'я', KeyX: 'ч', KeyC: 'с', KeyV: 'м', KeyB: 'и', KeyN: 'т', KeyM: 'ь', Comma: 'б', Period: 'ю', Backquote: 'е' };
@@ -121,7 +187,80 @@ function ruLetter(e) { // русская буква при любой раскл
 }
 
 // ----- звук (WebAudio) -----
-let ac = null; const STATE = { mute: false };
+let ac = null;
+const STATE = { mute: false };
+try { STATE.mute = localStorage.getItem('arcada_mute') === '1'; } catch (_) { }
+function syncSoundButtons() {
+  const lobbySound = document.querySelector('#sound');
+  if (lobbySound) {
+    lobbySound.setAttribute('aria-pressed', String(!STATE.mute));
+    lobbySound.textContent = STATE.mute ? 'Звук: выкл' : 'Звук: вкл';
+  }
+  const playSound = document.querySelector('#play-sound');
+  if (playSound) {
+    playSound.setAttribute('aria-pressed', String(!STATE.mute));
+    playSound.textContent = STATE.mute ? '🔇' : '🔊';
+    playSound.setAttribute('aria-label', STATE.mute ? 'Включить звук' : 'Выключить звук');
+  }
+}
+function toggleSound() {
+  STATE.mute = !STATE.mute;
+  try { localStorage.setItem('arcada_mute', STATE.mute ? '1' : '0'); } catch (_) { }
+  syncSoundButtons();
+}
+syncSoundButtons();
+
+// ----- статистика и рекорды -----
+const STATS_KEY = 'arcada_stats_v1';
+function loadStats() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(STATS_KEY));
+    if (parsed && typeof parsed === 'object') {
+      return { games: parsed.games || {}, recent: Array.isArray(parsed.recent) ? parsed.recent : [] };
+    }
+  } catch (_) { }
+  return { games: {}, recent: [] };
+}
+function saveStats(stats) {
+  try { localStorage.setItem(STATS_KEY, JSON.stringify(stats)); } catch (_) { }
+  window.dispatchEvent(new CustomEvent('arcada:stats'));
+}
+function recordGamePlay(id) {
+  if (!id) return;
+  const stats = loadStats();
+  const entry = stats.games[id] || { plays: 0, wins: 0 };
+  entry.plays = (entry.plays || 0) + 1;
+  entry.lastPlayed = Date.now();
+  stats.games[id] = entry;
+  stats.recent = [id, ...stats.recent.filter(item => item !== id)].slice(0, 5);
+  saveStats(stats);
+}
+function recordWin(id) {
+  if (!id) return;
+  const stats = loadStats();
+  const entry = stats.games[id] || { plays: 0, wins: 0 };
+  entry.wins = (entry.wins || 0) + 1;
+  stats.games[id] = entry;
+  saveStats(stats);
+}
+function recordBestScore(id, value, opts = {}) {
+  if (!id || typeof value !== 'number' || Number.isNaN(value)) return null;
+  const { lowerIsBetter = false, label = String(value) } = opts;
+  const stats = loadStats();
+  const entry = stats.games[id] || { plays: 0, wins: 0 };
+  const prev = entry.best;
+  const isNewBest = prev === undefined || (lowerIsBetter ? value < prev : value > prev);
+  if (isNewBest) {
+    entry.best = value;
+    entry.bestLabel = label;
+    stats.games[id] = entry;
+    saveStats(stats);
+  }
+  return { isNewBest, best: entry.best, bestLabel: entry.bestLabel || String(entry.best) };
+}
+function getGameStats(id) {
+  return loadStats().games[id] || null;
+}
 function tone(f, ms, vol = .2, type = 'square', slide = 0) {
   if (STATE.mute) return;
   try {
@@ -249,7 +388,7 @@ const hintButton = {
   r: parseFloat(utilityTheme.getPropertyValue('--utility-radius'))
 };
 function hints(items, y = H - 36) {
-  if (!items.length) return;
+  if (!items.length || (touchMode && touchDeck && !touchDeck.hidden)) return;
   const gap = 18, labelGap = 8;
   const parts = items.map(([key, label]) => ({
     key, label, keyWidth: Math.max(28, tw(key, 13, true) + 18), labelWidth: tw(label, 14)
@@ -274,7 +413,13 @@ function pill(label, y, c = GOLD) {
 }
 const FRAME_MS = 1000 / 60;
 let lastPaint, nextPaint, slowFrames = 0, sampleFrames = 0;
-function frame() {
+async function waitWhilePaused() {
+  if (!paused) return;
+  await new Promise(resolve => { pauseResume = resolve; });
+  lastPaint = nextPaint = undefined;
+}
+async function frame() {
+  if (paused) await waitWhilePaused();
   return new Promise(resolve => {
     function tick(t) {
       // Сохраняем 60 шагов игры в секунду и на экранах 120/144 Гц.
@@ -303,7 +448,8 @@ function frame() {
     requestAnimationFrame(tick);
   });
 }
-function displayFrame() {
+async function displayFrame() {
+  if (paused) await waitWhilePaused();
   return new Promise(resolve => requestAnimationFrame(resolve));
 }
 
@@ -350,12 +496,13 @@ async function countdown(draw, secs = 3) { // 3-2-1-GO; false если нажа�
     g.restore(); await present();
   }
 }
-async function endScreen(title, lines, accent = GOLD) {
+async function endScreen(title, lines, accent = GOLD, meta = {}) {
   sfx('bonus');
   const menu = document.createElement('section');
   menu.className = 'mode-picker result-picker';
   menu.innerHTML = `
     <div class="result-card">
+      <span class="record-badge" hidden></span>
       <h2></h2>
       <div class="result-lines"></div>
       <div class="result-actions">
@@ -363,6 +510,11 @@ async function endScreen(title, lines, accent = GOLD) {
         <button type="button" class="utility">В меню</button>
       </div>
     </div>`;
+  const badge = menu.querySelector('.record-badge');
+  if (meta.record) {
+    badge.hidden = false;
+    badge.textContent = meta.record.isNewBest ? '🏆 Новый рекорд!' : `Рекорд: ${meta.record.bestLabel}`;
+  }
   const heading = menu.querySelector('h2');
   heading.textContent = title;
   heading.style.color = css(accent);
@@ -381,8 +533,254 @@ async function endScreen(title, lines, accent = GOLD) {
   })) ?? 'menu';
 }
 
+function updatePlayControls() {
+  const pauseBtn = document.querySelector('#play-pause');
+  const inMenu = !!playArea.querySelector('.mode-picker:not(.pause-picker)');
+  if (pauseBtn) {
+    pauseBtn.hidden = inMenu;
+    pauseBtn.textContent = paused ? '▶' : '⏸';
+    pauseBtn.setAttribute('aria-label', paused ? 'Продолжить' : 'Пауза');
+  }
+  if (touchDeck) {
+    const hasControls = touchDeck.childElementCount > 0;
+    const shouldShow = touchMode && hasControls && !inMenu && !paused;
+    if (touchDeck.hidden === shouldShow) {
+      touchDeck.hidden = !shouldShow;
+      if (sizeLocked) fit();
+    }
+  }
+}
+
+function touchBtn(label, opts = {}) {
+  const { code, tap, toggle, className = '', ariaLabel } = opts;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = `touch-btn ${className}`.trim();
+  btn.textContent = label;
+  if (ariaLabel) btn.setAttribute('aria-label', ariaLabel);
+  if (toggle) {
+    btn.setAttribute('aria-pressed', 'false');
+    btn.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      const next = btn.getAttribute('aria-pressed') !== 'true';
+      btn.setAttribute('aria-pressed', String(next));
+      if (next) held.add(toggle);
+      else held.delete(toggle);
+    });
+    return btn;
+  }
+  if (tap) {
+    btn.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      btn.classList.add('is-active');
+      keyQ.push({ code: tap });
+    });
+    const clear = () => btn.classList.remove('is-active');
+    btn.addEventListener('pointerup', clear);
+    btn.addEventListener('pointercancel', clear);
+    return btn;
+  }
+  if (code) {
+    const activePtrs = new Set();
+    const down = e => {
+      e.preventDefault();
+      activePtrs.add(e.pointerId);
+      try { btn.setPointerCapture(e.pointerId); } catch (_) { }
+      btn.classList.add('is-active');
+      if (!held.has(code)) {
+        held.add(code);
+        keyQ.push({ code });
+      }
+    };
+    const up = e => {
+      activePtrs.delete(e.pointerId);
+      if (activePtrs.size === 0) {
+        btn.classList.remove('is-active');
+        held.delete(code);
+      }
+    };
+    btn.addEventListener('pointerdown', down);
+    btn.addEventListener('pointerup', up);
+    btn.addEventListener('pointercancel', up);
+    btn.addEventListener('lostpointercapture', up);
+  }
+  return btn;
+}
+
+function makeDpad(codes, className = '') {
+  const pad = document.createElement('div');
+  pad.className = `touch-dpad ${className}`.trim();
+  const [up, down, left, right] = codes;
+  pad.append(
+    touchBtn('▲', { code: up, className: 'dpad-up', ariaLabel: 'Вверх' }),
+    touchBtn('◀', { code: left, className: 'dpad-left', ariaLabel: 'Влево' }),
+    touchBtn('▶', { code: right, className: 'dpad-right', ariaLabel: 'Вправо' }),
+    touchBtn('▼', { code: down, className: 'dpad-down', ariaLabel: 'Вниз' })
+  );
+  return pad;
+}
+
+function renderTouchDeck(gameId) {
+  if (!touchDeck) return;
+  touchDeck.innerHTML = '';
+  touchDeck.dataset.game = gameId || '';
+  touchDeck.className = 'touch-deck';
+  if (!gameId) { touchDeck.hidden = true; return; }
+
+  if (gameId === 'pacman') {
+    touchDeck.classList.add('touch-deck-center');
+    const tip = document.createElement('span');
+    tip.className = 'touch-tip';
+    tip.textContent = 'Свайп по экрану или кнопки';
+    touchDeck.append(makeDpad(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']), tip);
+  } else if (gameId === 'race') {
+    touchDeck.classList.add('touch-deck-split');
+    touchDeck.append(
+      touchBtn('◀ Влево', { code: 'ArrowLeft', className: 'touch-wide' }),
+      touchBtn('Вправо ▶', { code: 'ArrowRight', className: 'touch-wide' })
+    );
+  } else if (gameId === 'flappy') {
+    touchDeck.classList.add('touch-deck-center');
+    touchDeck.append(touchBtn('ПРЫЖОК ▲', { tap: 'Space', className: 'touch-primary touch-wide' }));
+  } else if (gameId === 'pong') {
+    touchDeck.classList.add('touch-deck-split');
+    const left = document.createElement('div');
+    left.className = 'touch-col';
+    left.innerHTML = '<span class="touch-label">Игрок 1</span>';
+    left.append(touchBtn('▲', { code: 'KeyW', ariaLabel: 'Вверх' }), touchBtn('▼', { code: 'KeyS', ariaLabel: 'Вниз' }));
+    const right = document.createElement('div');
+    right.className = 'touch-col';
+    right.innerHTML = '<span class="touch-label">Игрок 2</span>';
+    right.append(touchBtn('▲', { code: 'ArrowUp', ariaLabel: 'Вверх' }), touchBtn('▼', { code: 'ArrowDown', ariaLabel: 'Вниз' }));
+    touchDeck.append(left, right);
+  } else if (gameId === 'duel') {
+    touchDeck.classList.add('touch-deck-split');
+    touchDeck.append(
+      touchBtn('⚡ ИГРОК 1', { tap: 'KeyA', className: 'touch-wide touch-p1' }),
+      touchBtn('⚡ ИГРОК 2', { tap: 'KeyL', className: 'touch-wide touch-p2' })
+    );
+  } else if (gameId === 'sumo') {
+    touchDeck.classList.add('touch-deck-split');
+    const p1 = document.createElement('div');
+    p1.className = 'touch-group';
+    p1.innerHTML = '<span class="touch-label">Игрок 1</span>';
+    p1.append(makeDpad(['KeyW', 'KeyS', 'KeyA', 'KeyD'], 'touch-dpad-compact'));
+    const p2 = document.createElement('div');
+    p2.className = 'touch-group';
+    p2.innerHTML = '<span class="touch-label">Игрок 2</span>';
+    p2.append(makeDpad(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'], 'touch-dpad-compact'));
+    touchDeck.append(p1, p2);
+  } else if (gameId === 'billiards' || gameId === 'billiards-3d') {
+    touchDeck.classList.add('touch-deck-pool');
+    const aimRow = document.createElement('div');
+    aimRow.className = 'touch-row';
+    aimRow.append(
+      touchBtn('◀ Прицел', { code: 'ArrowLeft' }),
+      touchBtn('Точно', { toggle: 'ShiftLeft' }),
+      touchBtn('Прицел ▶', { code: 'ArrowRight' })
+    );
+    const actRow = document.createElement('div');
+    actRow.className = 'touch-row';
+    actRow.append(
+      touchBtn('🎱 УДАР (держи)', { code: 'Space', className: 'touch-primary touch-grow' }),
+      touchBtn('Поставить', { tap: 'Enter' }),
+      touchBtn('Луза', { tap: 'KeyP' })
+    );
+    touchDeck.append(aimRow, actRow);
+  } else if (gameId === 'slots') {
+    touchDeck.classList.add('touch-deck-slots');
+    const row = document.createElement('div');
+    row.className = 'touch-row';
+    row.append(
+      touchBtn('− Ставка', { tap: 'ArrowDown' }),
+      touchBtn('КРУТИТЬ', { tap: 'Space', className: 'touch-primary touch-grow' }),
+      touchBtn('+ Ставка', { tap: 'ArrowUp' }),
+      touchBtn('Авто', { tap: 'KeyA' })
+    );
+    touchDeck.append(row);
+  } else if (gameId === 'mines') {
+    touchDeck.classList.add('touch-deck-center');
+    const row = document.createElement('div');
+    row.className = 'touch-row';
+    row.append(touchBtn('⛏ / 🚩 Переключить режим', { tap: 'KeyF', className: 'touch-wide' }));
+    touchDeck.append(row);
+  } else if (gameId === 'airhockey') {
+    touchDeck.classList.add('touch-deck-center');
+    const tip = document.createElement('span');
+    tip.className = 'touch-tip';
+    tip.textContent = 'Води пальцем по своей половине поля';
+    touchDeck.append(tip);
+  }
+}
+
+function closePause(exitToMenu = false) {
+  if (!paused && !pauseOverlay) return;
+  if (pauseStartedAt !== null) {
+    pausedTotalMs += performance.now() - pauseStartedAt;
+    pauseStartedAt = null;
+  }
+  paused = false;
+  pauseOverlay?.remove();
+  pauseOverlay = null;
+  window.removeEventListener('keydown', onPauseKey, true);
+  held.clear();
+  pump();
+  if (exitToMenu) keyQ.push({ code: 'Escape' });
+  const resume = pauseResume;
+  pauseResume = null;
+  updatePlayControls();
+  cv.focus({ preventScroll: true });
+  resume?.();
+}
+
+function onPauseKey(e) {
+  if (!paused || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+  if (is(e, 'Escape')) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    closePause(false);
+  }
+}
+
+function openPause() {
+  if (!sizeLocked || paused || playArea.querySelector('.mode-picker')) return;
+  paused = true;
+  pauseStartedAt = performance.now();
+  held.clear();
+  mouse.down = false;
+  const overlay = document.createElement('section');
+  overlay.className = 'mode-picker result-picker pause-picker';
+  overlay.innerHTML = `
+    <div class="result-card">
+      <h2>Пауза</h2>
+      <div class="result-lines"><p></p></div>
+      <div class="result-actions">
+        <button type="button" class="primary">Продолжить</button>
+        <button type="button" class="utility" data-sound-btn></button>
+        <button type="button" class="utility">В меню</button>
+      </div>
+    </div>`;
+  const titleText = document.querySelector('#play-title')?.textContent || 'Игра';
+  overlay.querySelector('.result-lines p').textContent = titleText;
+  const [resumeBtn, soundBtn, exitBtn] = overlay.querySelectorAll('button');
+  const syncOverlaySound = () => {
+    soundBtn.textContent = STATE.mute ? 'Звук: выкл' : 'Звук: вкл';
+  };
+  syncOverlaySound();
+  resumeBtn.addEventListener('click', () => closePause(false));
+  soundBtn.addEventListener('click', () => { toggleSound(); syncOverlaySound(); });
+  exitBtn.addEventListener('click', () => closePause(true));
+  pauseOverlay = overlay;
+  playArea.append(overlay);
+  updatePlayControls();
+  window.addEventListener('keydown', onPauseKey, true);
+  resumeBtn.focus({ preventScroll: true });
+}
+
 function showGameMenu(menu, initial, handleKey) {
+  closePause(false);
   playArea.append(menu);
+  updatePlayControls();
   cv.setAttribute('aria-hidden', 'true');
   initial.focus({ preventScroll: true });
   return new Promise(resolve => {
@@ -391,6 +789,7 @@ function showGameMenu(menu, initial, handleKey) {
       stage.removeEventListener('keydown', onKey);
       back.removeEventListener('click', cancel);
       menu.remove();
+      updatePlayControls();
       cv.removeAttribute('aria-hidden');
       cv.focus({ preventScroll: true });
       pump();
@@ -513,7 +912,18 @@ function chooseOpponent(title, description, art = 'pool') {
 }
 
 
-document.querySelector('#back').addEventListener('click', () => keyQ.push({ code: 'Escape' }));
+document.querySelector('#back').addEventListener('click', () => {
+  if (paused) closePause(true);
+  else keyQ.push({ code: 'Escape' });
+});
+document.querySelector('#play-pause')?.addEventListener('click', () => {
+  if (paused) closePause(false);
+  else openPause();
+});
+document.querySelector('#play-sound')?.addEventListener('click', () => {
+  toggleSound();
+  if (!playArea.querySelector('.mode-picker')) cv.focus({ preventScroll: true });
+});
 document.querySelector('#play-fullscreen').addEventListener('click', () => {
   toggleFull();
   if (!playArea.querySelector('.mode-picker')) cv.focus({ preventScroll: true });

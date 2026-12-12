@@ -5,7 +5,8 @@ async function raceMatch() {
   const car = { x: W / 2 - 23, y: H - 120, w: 46, h: 80, vx: 0 };
   const traffic = [];
   const colors = [[248, 105, 154], [101, 218, 223], [240, 218, 121], [253, 155, 95]];
-  let previousX = car.x, score = 0, speed = 1, road = 0, previousRoad = 0, crashed = false;
+  const bestBefore = getGameStats('race')?.best || 0;
+  let previousX = car.x, score = 0, speed = 1, road = 0, previousRoad = 0, crashed = false, spawnCooldown = 0;
 
   function paintCar(width, height, color, player) {
     panel(0, 0, width, height, { fill: player ? '#2d432a' : css(dark(color, .23)), r: 12, stroke: css(color, .85), lw: 2 });
@@ -34,18 +35,39 @@ async function raceMatch() {
     verticalLines.lineTo(x, H);
   }
 
+  const laneCount = Math.max(5, Math.floor((W - 40) / 92));
+  const laneWidth = (W - 40) / laneCount;
+
+  function canSpawnInLane(lane, type) {
+    const x = 20 + lane * laneWidth + (laneWidth - type.w) / 2;
+    const minY = 120;
+    for (const other of traffic) {
+      if (other.y < minY && Math.abs(other.x - x) < Math.max(type.w, other.type.w) + 12) return false;
+    }
+    const nearTop = traffic.filter(other => other.y < 140).length;
+    return nearTop < laneCount - 2;
+  }
+
   function update() {
     if (crashed) return;
     previousX = car.x; previousRoad = road;
-    if (held.has('ArrowLeft') || held.has('KeyA')) car.vx -= 1.8;
-    if (held.has('ArrowRight') || held.has('KeyD')) car.vx += 1.8;
+    const touchLeft = mouse.down && mouse.x >= 0 && mouse.x < W / 2;
+    const touchRight = mouse.down && mouse.x >= W / 2;
+    if (held.has('ArrowLeft') || held.has('KeyA') || touchLeft) car.vx -= 1.8;
+    if (held.has('ArrowRight') || held.has('KeyD') || touchRight) car.vx += 1.8;
     car.vx *= .82;
     car.x = Math.max(20, Math.min(W - car.w - 20, car.x + car.vx));
     speed = 1 + score * .01;
     road += 10 * speed;
-    if (Math.random() < Math.min(.06, .02 + score * .0008)) {
+    if (spawnCooldown > 0) spawnCooldown--;
+    if (spawnCooldown <= 0 && Math.random() < Math.min(.075, .025 + score * .0008)) {
       const type = pick(variants);
-      traffic.push({ type, x: rnd(20, W - 20 - type.w), y: -150, prevY: -150, speed: rnd(4, 9) * speed });
+      const lane = Math.floor(Math.random() * laneCount);
+      if (canSpawnInLane(lane, type)) {
+        const x = 20 + lane * laneWidth + (laneWidth - type.w) / 2;
+        traffic.push({ type, lane, x, y: -150, prevY: -150, speed: rnd(4.5, 8.2) * speed });
+        spawnCooldown = Math.max(8, Math.round(18 / speed));
+      }
     }
 
     for (let i = traffic.length - 1; i >= 0; i--) {
@@ -82,6 +104,7 @@ async function raceMatch() {
     }
     g.stroke();
     text(`Счёт: ${score}`, W / 2, 50, { size: 38, bold: true, shadow: true });
+    if (bestBefore > 0) text(`Рекорд: ${Math.max(bestBefore, score)}`, W - 24, 30, { size: 15, color: MUTED, align: 'right' });
 
     for (const other of traffic) {
       const { w, h, sprite } = other.type;
@@ -105,7 +128,8 @@ async function raceMatch() {
     drawFx();
     if (crashed) {
       await finishAnim(() => draw(), 40);
-      return endScreen('Авария!', [`Счёт: ${score}`], LIME);
+      const record = recordBestScore('race', score);
+      return endScreen('Авария!', [`Счёт: ${score}`], LIME, { record });
     }
     await presentLive((t - prevFrame) / FRAME_MS);
     prevFrame = t;

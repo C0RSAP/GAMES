@@ -281,6 +281,7 @@ async function tttMatch(cfg) {
           if (pos) {
             const over = place(pos[0], pos[1]);
             if (over) {
+              if (vsAI && winInfo && winInfo.player === P1) recordWin('tictactoe');
               for (let i = 0; i < 45; i++) { pump(); draw(now()); updateFx(); drawFx(); await present(); }
               return endScreen(msg, [
                 size === 3 ? 'Поле 3×3' : 'Поле 5×5',

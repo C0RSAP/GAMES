@@ -52,7 +52,7 @@ async function hangman() {
   const guess = ch => {
     if (S.state !== 'play' || guessed.has(ch) || !LETTERS.includes(ch)) return; guessed.add(ch);
     if (!word.includes(ch)) { S.wrong++; sfx('bad'); FX.shake = 6; if (S.wrong >= MAX) { S.state = 'lose'; sfx('boom'); } }
-    else { sfx('coin'); if ([...word].every(c => guessed.has(c))) { S.state = 'win'; sfx('bonus'); burst((685 + OX), 170, GOLD, 40, 6); } }
+    else { sfx('coin'); if ([...word].every(c => guessed.has(c))) { S.state = 'win'; sfx('bonus'); burst((685 + OX), 170, GOLD, 40, 6); if (mode === 1) recordWin('hangman'); } }
   };
   function gallows(w) {
     const wood = [186, 146, 104], body = [238, 208, 176], p = (x, y) => [PX + x, PY + y];

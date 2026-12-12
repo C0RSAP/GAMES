@@ -6,7 +6,9 @@
   <meta name="theme-color" content="#101412">
   <meta name="description" content="Бильярд 3D. Американский пул 8-ball против робота или вдвоём.">
   <title>Бильярд 3D — АРКАДА</title>
-  <link rel="icon" href="icon.png">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="alternate icon" href="icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="css/style.css">
   <script defer src="js/engine.js"></script>
   <script defer src="js/catalog-art.js"></script>
@@ -21,10 +23,13 @@
       <span class="play-title">Бильярд 3D</span>
       <div class="tools">
         <button id="pool-camera" class="utility" type="button" aria-label="Сменить ракурс (V)" aria-keyshortcuts="V" hidden>Ракурс <kbd>V</kbd></button>
+        <button id="play-pause" class="utility" type="button" aria-label="Пауза">⏸</button>
+        <button id="play-sound" class="utility" type="button" aria-pressed="true" aria-label="Звук">🔊</button>
         <button id="play-fullscreen" class="utility" type="button" aria-label="На весь экран">⛶</button>
       </div>
     </header>
     <div class="play-area"><canvas id="game" tabindex="-1" aria-label="Бильярдный стол"></canvas></div>
+    <div id="touch-deck" class="touch-deck" hidden></div>
   </main>
 </body>
 </html>

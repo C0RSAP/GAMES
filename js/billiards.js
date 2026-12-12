@@ -550,9 +550,10 @@ async function billiardsMatch(ai, createView) {
         if (pocket) picked = Number(pocket[1]) - 1;
       }
     }
-    const moved = mouse.x !== aimX || mouse.y !== aimY;
+    const freshTouch = mouse.touch && clicks.length > 0;
+    const moved = !freshTouch && (mouse.x !== aimX || mouse.y !== aimY);
     const moveX = mouse.x - (aimX < 0 ? W / 2 : aimX);
-    if (moved) { aimX = mouse.x; aimY = mouse.y; }
+    if (moved || freshTouch) { aimX = mouse.x; aimY = mouse.y; }
     let aimingInput = false;
     const c = cue();
     if (state === 'aim') {
@@ -572,7 +573,7 @@ async function billiardsMatch(ai, createView) {
         if (held.has('KeyD') || held.has('ArrowRight')) ang += sp;
         aimingInput = ang !== previousAngle;
       }
-      const press = (mouse.down && mouse.x >= 0) || held.has('Space');
+      const press = (!mouse.touch && mouse.down && mouse.x >= 0) || held.has('Space');
       if (needRel) { if (!press) needRel = false; }
       else if (!charging && press) { charging = true; charge0 = t; }
       if (charging) { pw = Math.min(1, (t - charge0) / 1200); if (!press) { charging = false; if (pw > .04) startStroke(ang, B.speed(pw), t); else pw = 0; } }
@@ -637,6 +638,7 @@ async function billiardsMatch(ai, createView) {
     if (state === 'over') {
       await finishAnim(draw, 40);
       const w = over.winner, human = !ai || w === 0;
+      if (ai && human && activeGameId) recordWin(activeGameId);
       return endScreen(!ai ? 'Победа!' : (human ? 'Победа!' : 'Поражение'), [!ai ? names[w] + ' выиграл' : (human ? 'Ты выиграл!' : 'Выиграл робот'), over.msg], human ? cols[w] : RED);
     }
     const cameraMoving = view.update?.(c, ang, state, frameScale, aimingInput);

@@ -429,6 +429,7 @@ async function battleshipMatch(robot) {
           }
           if (sunk && BS.allSunk(enemy.board)) {
             drawBattleFrame(me, enemy, left, right, 'Все корабли уничтожены!', GOLD, null, botTurn);
+            if (robot && !botTurn) recordWin('battleship');
             const title = robot ? (botTurn ? 'Робот победил' : 'Победа!') : `Победил ${me.name}!`;
             return endScreen(title, players.map(player => `${player.name}: осталось ${BS.remaining(player.board)} кор.`), me.color);
           }

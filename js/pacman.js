@@ -50,6 +50,8 @@ async function pacmanMatch() {
     });
     
     let score = 0;
+    const bestBefore = getGameStats('pacman')?.best || 0;
+    let swipeOrigin = null;
     
     const isWall = (cx, cy) => {
         if (cy < 0 || cy >= map.length || cx < 0 || cx >= map[0].length) return false;
@@ -80,6 +82,7 @@ async function pacmanMatch() {
             }
         }
         text(`Счёт: ${score}`, W/2, 40, { size: 32, bold: true, color: WHITE });
+        if (bestBefore > 0) text(`Рекорд: ${Math.max(bestBefore, score)}`, W - 24, 30, { size: 15, color: MUTED, align: 'right' });
     };
 
     function update(t) {
@@ -89,6 +92,17 @@ async function pacmanMatch() {
         if (held.has('ArrowRight') || held.has('KeyD')) { P.ndx = 1; P.ndy = 0; }
         if (held.has('ArrowUp') || held.has('KeyW')) { P.ndx = 0; P.ndy = -1; }
         if (held.has('ArrowDown') || held.has('KeyS')) { P.ndx = 0; P.ndy = 1; }
+        if (mouse.down && mouse.x >= 0) {
+            if (!swipeOrigin) swipeOrigin = { x: mouse.x, y: mouse.y };
+            else {
+                const dx = mouse.x - swipeOrigin.x, dy = mouse.y - swipeOrigin.y;
+                if (Math.hypot(dx, dy) >= 18) {
+                    if (Math.abs(dx) > Math.abs(dy)) { P.ndx = dx > 0 ? 1 : -1; P.ndy = 0; }
+                    else { P.ndx = 0; P.ndy = dy > 0 ? 1 : -1; }
+                    swipeOrigin = { x: mouse.x, y: mouse.y };
+                }
+            }
+        } else swipeOrigin = null;
         
         const inCenter = (Math.abs((P.x - mx - cs/2) % cs) < 0.1) && (Math.abs((P.y - my - cs/2) % cs) < 0.1);
         
@@ -210,10 +224,15 @@ async function pacmanMatch() {
         if (pump().keys.some(e => is(e, 'Escape'))) return 'menu';
         draw(t, step(t, update));
         drawFx();
-        if (dotsTotal <= 0) return endScreen('Победа!', [`Счёт: ${score}`], GREEN);
+        if (dotsTotal <= 0) {
+            recordWin('pacman');
+            const record = recordBestScore('pacman', score);
+            return endScreen('Победа!', [`Счёт: ${score}`], GREEN, { record });
+        }
         if (P.alive === false) {
             await finishAnim(drawBg, 30);
-            return endScreen('Съели!', [`Счёт: ${score}`], RED);
+            const record = recordBestScore('pacman', score);
+            return endScreen('Съели!', [`Счёт: ${score}`], RED, { record });
         }
         await presentLive((t - prevFrame) / FRAME_MS);
         prevFrame = t;

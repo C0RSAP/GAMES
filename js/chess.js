@@ -679,6 +679,7 @@ async function chess() {
 
     const end = checkEnd();
     if (end) {
+      if (isAI && end.title === 'Мат!' && st.turn === -1) recordWin('chess');
       draw();
       return endScreen(end.title, end.lines, end.accent);
     }

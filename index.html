@@ -9,7 +9,10 @@
   <meta property="og:type" content="website">
   <meta property="og:title" content="АРКАДА — 17 браузерных игр">
   <meta property="og:description" content="Бильярд 3D, «Морской бой» с роботом, новые аркады и игры на одной клавиатуре.">
-  <link rel="icon" href="icon.png?v=3">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="alternate icon" href="icon.png?v=3">
+  <link rel="apple-touch-icon" href="icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="css/style.css">
   <script defer src="js/engine.js"></script>
   <script defer src="js/catalog-art.js"></script>
@@ -20,7 +23,8 @@
     <header class="top wrap">
       <a class="brand" href="#lobby"><span class="mark" aria-hidden="true">✦</span> АРКАДА<span class="brand-dot">.</span></a>
       <div class="tools">
-        <button id="sound" class="utility" type="button" aria-pressed="true">Звук включён</button>
+        <span id="total-stats" class="stats-pill" hidden></span>
+        <button id="sound" class="utility" type="button" aria-pressed="true">Звук: вкл</button>
         <button id="fullscreen" class="utility" type="button">На весь экран</button>
       </div>
     </header>
@@ -28,26 +32,47 @@
       <section class="feature" aria-labelledby="feature-title">
         <canvas id="feature-art" width="780" height="360" aria-hidden="true"></canvas>
         <div class="feature-content">
+          <span class="feature-eyebrow">17 игр · Локально и офлайн</span>
           <h1 id="feature-title">Бильярд 3D</h1>
           <p class="feature-description">Американский пул 8-ball с видом от кия и тремя ракурсами. Играй против робота или вдвоём за одним экраном.</p>
-          <button id="featured" class="primary" type="button">Играть в бильярд 3D <span aria-hidden="true">↗</span></button>
+          <div class="feature-actions">
+            <button id="featured" class="primary" type="button">Играть в бильярд 3D <span aria-hidden="true">↗</span></button>
+            <button id="random-game" class="utility feature-secondary" type="button">Случайная игра 🎲</button>
+          </div>
         </div>
+      </section>
+      <section id="recent-bar" class="recent-bar" aria-label="Недавние игры" hidden>
+        <span class="recent-label">Недавние</span>
+        <div id="recent-list" class="recent-list"></div>
       </section>
       <section class="catalog" aria-labelledby="catalog-title">
         <div class="catalog-head">
           <div class="catalog-title"><h2 id="catalog-title">Все игры</h2><span id="game-count"></span></div>
-          <div class="filters" aria-label="Категории игр">
-            <button type="button" data-filter="all" aria-pressed="true">Все</button>
-            <button type="button" data-filter="arcade" aria-pressed="false">Аркады</button>
-            <button type="button" data-filter="logic" aria-pressed="false">Логика</button>
-            <button type="button" data-filter="local" aria-pressed="false">В компании</button>
+          <div class="catalog-controls">
+            <label class="search-wrap">
+              <span class="sr-only">Поиск игры</span>
+              <input id="search" type="search" placeholder="Поиск игры…" autocomplete="off" spellcheck="false">
+              <kbd class="search-hint" aria-hidden="true">/</kbd>
+            </label>
+            <div class="filters" aria-label="Категории игр">
+              <button type="button" data-filter="all" aria-pressed="true">Все</button>
+              <button type="button" data-filter="arcade" aria-pressed="false">Аркады</button>
+              <button type="button" data-filter="logic" aria-pressed="false">Логика</button>
+              <button type="button" data-filter="local" aria-pressed="false">В компании</button>
+              <button type="button" data-filter="ai" aria-pressed="false">С роботом</button>
+            </div>
           </div>
         </div>
         <p id="load-status" role="status" hidden></p>
+        <p id="empty-search" class="empty-search" hidden>По такому запросу игр не нашлось. Попробуй сбросить поиск или фильтр.</p>
         <div class="game-grid" id="game-grid"></div>
       </section>
     </main>
-    <footer class="wrap footer"><span>АРКАДА</span><span><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> выбор игры <kbd>Enter</kbd> запуск <kbd>M</kbd> звук</span></footer>
+    <footer class="wrap footer">
+      <span>АРКАДА · Всё работает локально в браузере</span>
+      <span class="footer-keys"><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> выбор <kbd>Enter</kbd> запуск <kbd>/</kbd> поиск <kbd>M</kbd> звук</span>
+      <span class="footer-touch">Нажми на любую игру, чтобы начать</span>
+    </footer>
   </div>
   <div id="play" hidden>
     <header class="play-bar">
@@ -56,10 +81,13 @@
       <div class="tools">
         <a class="utility" id="open-pool" href="billiards-3d.html" hidden>Отдельная страница ↗</a>
         <button id="pool-camera" class="utility" type="button" aria-label="Сменить ракурс (V)" aria-keyshortcuts="V" hidden>Ракурс <kbd>V</kbd></button>
+        <button id="play-pause" class="utility" type="button" aria-label="Пауза">⏸</button>
+        <button id="play-sound" class="utility" type="button" aria-pressed="true" aria-label="Звук">🔊</button>
         <button id="play-fullscreen" class="utility" type="button" aria-label="На весь экран">⛶</button>
       </div>
     </header>
     <div class="play-area"><canvas id="game" tabindex="-1" aria-label="Игровое поле"></canvas></div>
+    <div id="touch-deck" class="touch-deck" hidden></div>
   </div>
 </body>
 </html>

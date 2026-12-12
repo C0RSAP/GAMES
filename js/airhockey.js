@@ -128,17 +128,21 @@ async function airhockey() {
 
     const arrows = arrowKeys.map(key => held.has(key));
     const keys1 = playerKeys.map((key, i) => held.has(key) || (ai && arrows[i]));
+    const touchPts = [...activePointers.values()].filter(p => p.type === 'touch' && inRect(p, [RX, RY, RW, RH]));
+    const touchP1 = touchPts.find(p => ai || p.x < RX + RW / 2);
+    const touchP2 = !ai ? touchPts.find(p => p.x >= RX + RW / 2) : null;
     const pointerMoved = pointerX !== mouse.x || pointerY !== mouse.y;
     pointerX = mouse.x;
     pointerY = mouse.y;
     if (keys1.some(Boolean)) pointerControl = false;
-    else if (pointerMoved || clicks.length) pointerControl = inRect(mouse, [RX, RY, RW, RH]);
+    else if (!mouse.touch && (pointerMoved || clicks.length)) pointerControl = inRect(mouse, [RX, RY, RW, RH]);
     const p1dx = Number(keys1[1]) - Number(keys1[0]), p1dy = Number(keys1[3]) - Number(keys1[2]);
     const p2dx = Number(arrows[1]) - Number(arrows[0]), p2dy = Number(arrows[3]) - Number(arrows[2]);
 
     const step = dt / 2;
     for (let s = 0; s < 2; s++) {
-      if (pointerControl) moveMallet(p1, true, pointerX, pointerY, 15, step);
+      if (touchP1) moveMallet(p1, true, touchP1.x, touchP1.y, 16, step);
+      else if (pointerControl) moveMallet(p1, true, pointerX, pointerY, 15, step);
       else moveWithKeys(p1, true, p1dx, p1dy, step);
 
       if (ai) {
@@ -146,6 +150,8 @@ async function airhockey() {
         const tx = inMyHalf ? Math.min(RX + RW - 50, puck.x + 12) : RX + RW - 86;
         const ty = inMyHalf ? puck.y : RY + RH / 2 + (puck.y - (RY + RH / 2)) * .45;
         if (t > freeze) moveMallet(p2, false, tx, ty, 6.3, step);
+      } else if (touchP2) {
+        moveMallet(p2, false, touchP2.x, touchP2.y, 16, step);
       } else {
         moveWithKeys(p2, false, p2dx, p2dy, step);
       }
@@ -185,6 +191,7 @@ async function airhockey() {
     draw();
     if (p1.score >= WIN || p2.score >= WIN) {
       const p1Won = p1.score >= WIN;
+      if (ai && p1Won) recordWin('airhockey');
       const title = ai ? (p1Won ? 'Победа!' : 'Поражение') : 'Победа!';
       const sub = ai
         ? (p1Won ? `Ты выиграл ${p1.score}:${p2.score}!` : `Робот победил ${p2.score}:${p1.score}`)

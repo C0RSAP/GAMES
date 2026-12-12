@@ -262,7 +262,6 @@ async function slotsMatch() {
       else if (is(e, 'Space', 'Enter', 'NumpadEnter')) spinPress = true;
       else if (is(e, 'ArrowUp', 'KeyW')) betD = 1; else if (is(e, 'ArrowDown', 'KeyS')) betD = -1;
       else if (is(e, 'KeyA')) { auto = !auto; sfx('beep'); }
-      else if (is(e, 'KeyM')) STATE.mute = !STATE.mute;
     }
     for (const c of clicks) {
       if (showPay) { showPay = false; continue; }
