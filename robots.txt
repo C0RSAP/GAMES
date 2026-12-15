@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://c0rsap.github.io/GAMES/sitemap.xml
