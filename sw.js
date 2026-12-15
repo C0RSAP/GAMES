@@ -1,10 +1,9 @@
-const CACHE_NAME = 'arcada-v3';
+const CACHE_NAME = 'arcada-v4';
 const CORE_ASSETS = [
   './',
   './index.html',
   './billiards-3d.html',
   './css/style.css',
-  './icon.png',
   './icon.svg',
   './manifest.webmanifest',
   './js/engine.js',

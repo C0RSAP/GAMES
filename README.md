@@ -1,149 +1,143 @@
 <div align="center">
 
-[![АРКАДА — 17 Browser Games in Vanilla JS & HTML5 Canvas](assets/banner.jpg)](https://c0rsap.github.io/GAMES/)
+[![АРКАДА — 17 браузерных игр онлайн и офлайн](assets/banner.jpg)](https://c0rsap.github.io/GAMES/)
 
-# ✦ АРКАДА · 17 HTML5 Browser Games
+# ✦ АРКАДА — 17 браузерных игр
 
-**17 free browser arcade, board, and local multiplayer games (1–4 players) built with pure Vanilla JavaScript & HTML5 Canvas — zero dependencies, zero ads, offline PWA.**  
-**Сборник из 17 браузерных игр на чистом JavaScript и HTML5 Canvas — без рекламы, без фреймворков и с полной поддержкой офлайна (PWA).**
+**Коллекция из 17 бесплатных аркад, настольных игр, головоломок и игр для компании (1–4 игрока за одним ПК) на чистом JavaScript и HTML5 Canvas — без рекламы, без регистрации и работает даже без интернета (PWA).**
 
 <p>
   <a href="https://c0rsap.github.io/GAMES/">
-    <img src="https://img.shields.io/badge/%E2%96%B6%20PLAY%20ONLINE-c0rsap.github.io%2FGAMES-d3fa74?style=for-the-badge&labelColor=101412" alt="Play Online">
+    <img src="https://img.shields.io/badge/%E2%96%B6%20%D0%98%D0%93%D0%A0%D0%90%D0%A2%D0%AC%20%D0%9E%D0%9D%D0%9B%D0%90%D0%99%D0%9D-c0rsap.github.io%2FGAMES-d3fa74?style=for-the-badge&labelColor=101412" alt="Играть онлайн">
   </a>
   <a href="https://c0rsap.github.io/GAMES/billiards-3d.html">
-    <img src="https://img.shields.io/badge/%F0%9F%8E%B1%203D%20BILLIARDS-Direct%20Launch-191f1b?style=for-the-badge&labelColor=101412" alt="Play 3D Billiards">
+    <img src="https://img.shields.io/badge/%F0%9F%8E%B1%20%D0%91%D0%98%D0%9B%D0%AC%D0%AF%D0%A0%D0%94%203D-%D0%9E%D1%82%D0%BA%D1%80%D1%8B%D1%82%D1%8C%20%D1%81%D1%80%D0%B0%D0%B7%D1%83-191f1b?style=for-the-badge&labelColor=101412" alt="Бильярд 3D">
   </a>
 </p>
 
-[![Games](https://img.shields.io/badge/games-17-d3fa74?style=flat-square&labelColor=191f1b)](#game-catalog--каталог-игр)
-[![Vanilla JS](https://img.shields.io/badge/Vanilla%20JS-Zero%20Dependencies-46c786?style=flat-square&labelColor=191f1b)](#tech-stack--особенности)
-[![Players](https://img.shields.io/badge/players-1%E2%80%934%20local-a6b0a7?style=flat-square&labelColor=191f1b)](#game-catalog--каталог-игр)
-[![Offline PWA](https://img.shields.io/badge/PWA-Offline%20Ready-d3fa74?style=flat-square&labelColor=191f1b)](#quick-start--запуск)
-[![License: MIT](https://img.shields.io/badge/license-MIT-a6b0a7?style=flat-square&labelColor=191f1b)](LICENSE)
+[![Игр в сборнике](https://img.shields.io/badge/%D0%B8%D0%B3%D1%80-17-d3fa74?style=flat-square&labelColor=191f1b)](#-каталог-игр)
+[![Чистый JS](https://img.shields.io/badge/%D0%A7%D0%B8%D1%81%D1%82%D1%8B%D0%B9%20JS-%D0%B1%D0%B5%D0%B7%20%D0%B1%D0%B8%D0%B1%D0%BB%D0%B8%D0%BE%D1%82%D0%B5%D0%BA-46c786?style=flat-square&labelColor=191f1b)](#-особенности)
+[![Игроков](https://img.shields.io/badge/%D0%B8%D0%B3%D1%80%D0%BE%D0%BA%D0%BE%D0%B2-1%E2%80%934%20%D0%B7%D0%B0%20%D0%BE%D0%B4%D0%BD%D0%B8%D0%BC%20%D0%9F%D0%9A-a6b0a7?style=flat-square&labelColor=191f1b)](#-каталог-игр)
+[![Офлайн PWA](https://img.shields.io/badge/PWA-%D1%80%D0%B0%D0%B1%D0%BE%D1%82%D0%B0%D0%B5%D1%82%20%D0%BE%D1%84%D0%BB%D0%B0%D0%B9%D0%BD-d3fa74?style=flat-square&labelColor=191f1b)](#-запуск-и-установка)
+[![Лицензия MIT](https://img.shields.io/badge/%D0%BB%D0%B8%D1%86%D0%B5%D0%BD%D0%B7%D0%B8%D1%8F-MIT-a6b0a7?style=flat-square&labelColor=191f1b)](LICENSE)
 
-[**▶ Play Now**](https://c0rsap.github.io/GAMES/) · [**🎮 17 Games**](#game-catalog--каталог-игр) · [**🎱 3D 8-Ball Rules**](#-правила-бильярда-8-ball) · [**🇷🇺 Русское описание**](#-русское-описание)
+[**▶ Играть сейчас**](https://c0rsap.github.io/GAMES/) · [**🎮 Все 17 игр**](#-каталог-игр) · [**🎱 Правила бильярда 3D**](#-правила-бильярда-8-ball-3d-и-2d) · [**🚀 Запуск локально**](#-запуск-и-установка)
 
 </div>
 
 ---
 
-## ✨ Why ARCADE? / Почему АРКАДА?
+## ✨ Особенности
 
-* **🚀 Instant Play & Offline PWA** — play right in your browser at **[c0rsap.github.io/GAMES](https://c0rsap.github.io/GAMES/)** or install it as a standalone app (Service Worker caches all 17 games offline).
-* **⚡ 100% Pure Vanilla JavaScript + HTML5 Canvas** — zero npm packages, zero build step, zero frameworks, zero trackers or ads. Just open `index.html` anywhere.
-* **👥 Solo vs Smart AI & Local Multiplayer (1–4 Players)** — play against tuned bots (Chess, Russian Checkers, 3D/2D 8-Ball Pool, Battleship, Air Hockey, Tic-Tac-Toe) or with friends on a single keyboard/screen.
-* **📱 Keyboard, Mouse & Touch Ready** — full keyboard navigation in the lobby (`← ↑ ↓ →`, `Enter`, `/`, `M`, `F11`, `Esc`) plus built-in touch controls for mobile and tablets.
-* **🔊 Procedural Web Audio & Stats** — crisp retro/arcade sound effects (no bloated audio assets), search & category filters, recent games history, and local score tracking.
-
----
-
-## 🎮 Game Catalog / Каталог игр
-
-### 🎱 Billiards & Sports / Бильярд и спорт
-| Game / Игра | Players | Description / Описание |
-| --- | :---: | --- |
-| [**3D Billiards (8-Ball Pool)**](https://c0rsap.github.io/GAMES/billiards-3d.html) · *Бильярд 3D* | `1P vs AI` · `2P` | 3D American 8-ball pool with behind-the-cue perspective, 3 camera angles (`V`), ball-in-hand, pocket calling, and realistic cue elevation over obstructing balls. |
-| **2D Billiards (8-Ball)** · *Бильярд* | `1P vs AI` · `2P` | Classic top-down 8-ball pool without aiming guide lines — pure skill and bank shots. |
-| **Air Hockey** · *Аэрохоккей* | `1P vs AI` · `2P` | First to 7 goals. Player 1 uses Mouse or `WASD`, Player 2 uses Arrow keys. |
-| **Pong+** · *Понг+* | `1P vs AI` · `2P` | Classic neon paddle duel upgraded with dynamic power-ups and bonuses. |
-
-### ♟️ Board & Strategy / Настольные и стратегии
-| Game / Игра | Players | Description / Описание |
-| --- | :---: | --- |
-| **Chess** · *Шахматы* | `1P vs AI` · `2P` | Complete rules (castling, en passant, pawn promotion) with two strong AI difficulty levels or local 2-player mode. |
-| **Russian Checkers** · *Шашки* | `1P vs AI` · `2P` | Authentic Russian draughts with mandatory captures, multi-jumps, and flying kings, plus two AI levels. |
-| **Battleship** · *Морской бой* | `1P vs AI` · `2P` | Classic naval fleet battle. Smart AI hunts & finishes damaged ships; 2-player mode includes a pass-the-turn privacy screen. |
-| **Tic-Tac-Toe** · *Крестики-нолики* | `1P vs AI` · `2P` | Classic `3×3` or tactical `5×5` grid against AI or a friend. |
-| **Minesweeper** · *Сапёр* | `1P` | Clean, responsive classic minefield puzzle. |
-
-### 🕹️ Arcade, Party & Action / Аркады и на компанию
-| Game / Игра | Players | Description / Описание |
-| --- | :---: | --- |
-| **Sumo Arena** · *Сумо* | `2P–4P` | Chaotic physics push-out arena for 2 to 4 players on one keyboard! |
-| **Quick Duel** · *Дуэль* | `2P` | Split-second reaction showdown for two players. |
-| **Pac-Man** · *Пэкмен* | `1P` | Retro maze chase with ghosts, pellets, and power-ups. |
-| **Neon Race** · *Гонка* | `1P` | High-speed traffic dodger / endless highway runner. |
-| **Flappy Cube** · *Флаппи* | `1P` | One-button timing arcade inspired by Flappy Bird. |
-| **Slots (Demo)** · *Слоты* | `1P` | Virtual demo slot machine (20M virtual coins starting balance, zero real money). |
-
-### 🔤 Word Puzzles / Словесные игры
-| Game / Игра | Players | Description / Описание |
-| --- | :---: | --- |
-| **Wordle (RU)** · *Wordle* | `1P` | Russian 5-letter and 6-letter word guessing game with built-in offline dictionaries (`words5.js`, `words6.js`). |
-| **Hangman** · *Виселица* | `1P` · `2P` | Guess the hidden word solo or set custom words for a friend. |
+* **🚀 Мгновенный запуск без скачивания** — открывай **[c0rsap.github.io/GAMES](https://c0rsap.github.io/GAMES/)** в любом браузере и сразу играй.
+* **📴 Работает офлайн (PWA)** — можно установить как приложение прямо из браузера; Service Worker кэширует все 17 игр и словари, чтобы они запускались без интернета.
+* **⚡ Чистый JavaScript + HTML5 Canvas** — ноль фреймворков, ноль рекламы, ноль трекеров и сборок. Просто открыл `index.html` и играешь.
+* **👥 Вдвоём, вчетвером или против умного робота** — локальный мультиплеер за одной клавиатурой и сильные боты в шахматах, русских шашках, бильярде 3D/2D, морском бое и аэрохоккее.
+* **📱 ПК и смартфоны** — удобное управление мышью и клавиатурой + встроенные сенсорные кнопки для телефонов и планшетов.
+* **🔊 Процедурный звук и статистика** — звуковые эффекты через Web Audio API, поиск по каталогу, фильтры по жанрам, список недавних игр и сохранение рекордов.
 
 ---
 
-## ⚡ Quick Start / Запуск
+## 🎮 Каталог игр
 
-### Option 1 — Play Instantly Online (Recommended)
-Open **[https://c0rsap.github.io/GAMES/](https://c0rsap.github.io/GAMES/)** in any desktop or mobile browser. You can also install it via your browser's **"Install App"** button to play completely offline.
+### 🎱 Бильярд и спорт
+| Игра | Игроки | Описание |
+| --- | :---: | --- |
+| [**Бильярд 3D**](https://c0rsap.github.io/GAMES/billiards-3d.html) | `1P с роботом` · `2P` | Американский пул 8-ball с видом от кия, 3 ракурсами камеры (`V`), автовозвратом камеры к битку и реалистичным подъёмом кия над мешающими шарами. |
+| **Бильярд (2D)** | `1P с роботом` · `2P` | Классический 2D-пул 8-ball без линии прицеливания — чистый глазомер и техника. |
+| **Аэрохоккей** | `1P с роботом` · `2P` | Матч до 7 шайб. Первый игрок — мышь или `WASD`, второй — стрелки. |
+| **Понг+** | `2P` | Классические ракетки для двоих с динамическими бонусами и ускорениями. |
 
-### Option 2 — Run Locally (Zero Setup)
-```bash
-git clone https://github.com/C0RSAP/GAMES.git
-cd GAMES
-```
-Then simply open `index.html` in any modern browser — no `npm install`, no bundler, no backend required.
+### ♟️ Настольные и логика
+| Игра | Игроки | Описание |
+| --- | :---: | --- |
+| **Шахматы** | `1P с роботом` · `2P` | Полные правила (рокировка, взятие на проходе, превращение пешки), два уровня сильного бота или игра вдвоём. |
+| **Шашки** | `1P с роботом` · `2P` | Русские шашки с обязательным взятием, сериями рубок и дальнобойными дамками + два уровня робота. |
+| **Морской бой** | `1P с роботом` · `2P` | Классический флот. Бот умно добивает подбитые корабли; в режиме на двоих есть экран передачи хода. |
+| **Крестики-нолики** | `1P с роботом` · `2P` | Поля `3×3` или тактическое `5×5`, вдвоём или против бота. |
+| **Сапёр** | `1P` | Классическое минное поле с быстрым управлением. |
 
-### ⌨️ Lobby Controls / Управление в меню
-| Key | Action / Действие |
+### 🕹️ Аркады и на компанию
+| Игра | Игроки | Описание |
+| --- | :---: | --- |
+| **Сумо** | `2–4P` | Весёлая физическая арена на 2, 3 или 4 игроков за одной клавиатурой! |
+| **Дуэль** | `2P` | Поединок на скорость реакции для двоих. |
+| **Пэкмен** | `1P` | Классический лабиринт с призраками и бонусами. |
+| **Гонка** | `1P` | Скоростной раннер с объездом трафика. |
+| **Флаппи** | `1P` | Аркада на реакцию с прыгающим кубом. |
+| **Слоты** | `1P` | Демо-автомат с виртуальными монетами (стартовый баланс 20 млн, без реальных денег). |
+
+### 🔤 Словесные игры
+| Игра | Игроки | Описание |
+| --- | :---: | --- |
+| **Wordle** | `1P` | Русские слова из 5 или 6 букв со встроенными офлайн-словарями. |
+| **Виселица** | `1P` · `2P` | Угадай слово сам или загадай своё другу. |
+
+---
+
+## 🚀 Запуск и установка
+
+### Способ 1 — играть прямо в браузере (проще всего)
+Переходи на **[https://c0rsap.github.io/GAMES/](https://c0rsap.github.io/GAMES/)** — всё работает сразу. В адресной строке браузера можно нажать «Установить приложение», и сборник будет запускаться с рабочего стола даже без интернета.
+
+### Способ 2 — запустить локально на своём ПК
+1. Нажми **Code → Download ZIP** и распакуй архив (или выполни `git clone https://github.com/C0RSAP/GAMES.git`).
+2. Открой файл `index.html` в любом современном браузере.
+
+### ⌨️ Управление в меню
+| Клавиша | Действие |
 | --- | --- |
-| `←` `↑` `↓` `→` / `WASD` / Mouse | Select game / Выбор игры |
-| `Enter` | Launch selected game / Запуск игры |
-| `/` | Quick search / Быстрый поиск |
-| `M` | Toggle sound / Вкл-выкл звук |
-| `F11` | Fullscreen / Полный экран |
-| `Esc` | Back to lobby / Выход в меню |
+| `←` `↑` `↓` `→` / `WASD` / Мышь | Выбор игры |
+| `Enter` | Запуск выбранной игры |
+| `/` | Быстрый поиск по каталогу |
+| `M` | Включить / выключить звук |
+| `F11` | Полноэкранный режим |
+| `Esc` | Выход из игры обратно в меню |
 
 ---
 
-## 🇷🇺 Русское описание
-
-**АРКАДА** — это коллекция из **17 браузерных аркад, настольных игр, головоломок и игр на компанию (1–4 игрока за одним компьютером)**. Всё написано на чистом JavaScript и HTML5 Canvas без единой сторонней библиотеки и работает как онлайн на GitHub Pages (**[c0rsap.github.io/GAMES](https://c0rsap.github.io/GAMES/)**), так и полностью локально и офлайн (PWA).
-
-### 🎱 Правила бильярда 8-ball (3D и 2D)
+## 🎱 Правила бильярда 8-ball (3D и 2D)
 
 Партия начинается сразу с разбоя. Первый правильно забитый шар после разбоя определяет группы. Пока забиваете свои шары без фола, ход остаётся у вас. После фола соперник получает биток с руки. Восьмёрка, забитая на разбое, возвращается на стол.
 
 Когда шаров вашей группы больше нет, выберите лузу для восьмёрки щелчком по подсвеченной лузе или клавишей `1`–`6`. Клавиша `P` позволяет сменить выбор до удара. Восьмёрка выигрывает партию, если забита без фола в выбранную лузу. Восьмёрка раньше времени или в другой лузе означает поражение.
 
-* **Прицеливание:** двигайте мышью или используйте `A` / `D` либо стрелки `←` / `→`. С зажатым `Shift` поворот клавишами точнее.
-* **Удар:** удерживайте ЛКМ или `Пробел` для набора силы и отпустите. Если за битком стоит другой шар, кий автоматически приподнимается над ним.
+* **Прицеливание:** двигайте мышью или используйте `A` и `D` либо стрелки `←` и `→`. С зажатым `Shift` поворот клавишами точнее.
+* **Удар:** удерживайте ЛКМ или `Пробел` для набора силы и отпустите. Если за битком стоит другой шар, кий визуально приподнимается над ним.
 * **Биток с руки:** наведите его на свободное место и подтвердите щелчком или `Enter`.
-* **Ракурсы в 3D:** кнопка «Ракурс» или клавиша `V` переключает виды «За киём», «Сбоку» и «Сверху».
+* **Ракурсы в 3D:** кнопка «Ракурс» или `V` переключает виды «За киём», «Сбоку» и «Сверху».
 
 ---
 
-## 🛠️ Tech Stack / Особенности
+## 📁 Структура репозитория
 
 ```text
 GAMES/
-├── index.html              # Main arcade lobby & PWA entry
-├── billiards-3d.html       # Standalone 3D 8-Ball Billiards page
-├── css/style.css           # Dark-emerald & acid-lime UI theme
+├── index.html              # Главное меню, каталог, поиск и PWA
+├── billiards-3d.html       # Отдельная страница для Бильярда 3D
+├── css/style.css           # Тёмная тема оформления каталога
 ├── js/
-│   ├── engine.js           # Core game loop, input, audio & UI engine
-│   ├── catalog-art.js      # Procedural Canvas preview artwork for all 17 games
-│   ├── main.js             # Lobby search, filters, stats & navigation
-│   └── *.js                # 17 modular standalone games
-├── words/                  # Offline 5- & 6-letter Russian dictionaries for Wordle/Hangman
-├── sw.js                   # Network-first Service Worker for offline PWA play
-└── manifest.webmanifest    # PWA manifest
+│   ├── engine.js           # Общий движок: игровой цикл, звук, ввод, статистика
+│   ├── catalog-art.js      # Процедурные обложки всех 17 игр на Canvas
+│   ├── main.js             # Логика каталога, фильтров и запуска
+│   └── *.js                # 17 отдельных модулей игр
+├── words/                  # Встроенные русские словари на 5 и 6 букв
+├── assets/banner.jpg       # Обложка проекта
+├── sw.js                   # Service Worker для офлайн-режима
+└── manifest.webmanifest    # Манифест PWA
 ```
 
 ---
 
 <details>
-<summary>🏷️ Keywords / Ключевые слова</summary>
+<summary>🏷️ Ключевые слова для поиска</summary>
 
-`html5 canvas games`, `vanilla javascript games`, `browser games collection`, `no dependencies js games`, `offline pwa games`, `local multiplayer browser games`, `2 player browser games`, `4 player keyboard games`, `3d billiards javascript`, `8 ball pool html5`, `javascript chess ai`, `russian checkers js`, `battleship javascript`, `air hockey html5`, `minesweeper js`, `pacman canvas`, `wordle russian`, `flappy bird js`, `pong powerups`, `браузерные игры на javascript`, `игры на двоих за одним пк`, `бильярд 3d браузер`, `шахматы javascript`, `русские шашки js`, `морской бой браузер`, `офлайн игры в браузере`
+`браузерные игры`, `игры онлайн бесплатно`, `игры без интернета`, `игры на двоих на одном пк`, `игры на компанию за одной клавиатурой`, `бильярд 3d онлайн`, `американский пул 8-ball`, `шахматы онлайн с ботом`, `русские шашки браузер`, `морской бой с роботом`, `аэрохоккей на двоих`, `сапёр онлайн`, `пэкмен`, `wordle на русском`, `виселица`, `крестики-нолики 5x5`, `игры на чистом javascript`, `html5 canvas игры`, `pwa игры офлайн`, `vanilla js browser games`, `local multiplayer html5`
 
 </details>
 
 ---
 
 <div align="center">
-  Made by <a href="https://github.com/C0RSAP">C0RSAP</a> · Licensed under <a href="LICENSE">MIT</a>
+  Сделано <a href="https://github.com/C0RSAP">C0RSAP</a> · Лицензия <a href="LICENSE">MIT</a>
 </div>
